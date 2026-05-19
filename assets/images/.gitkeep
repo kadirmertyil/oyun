@@ -1,0 +1,2 @@
+# Buraya: app_icon.png (1024x1024), splash_logo.png (>=512x512) ekle.
+# Sonra: flutter pub run flutter_launcher_icons && flutter pub run flutter_native_splash:create
