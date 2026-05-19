@@ -21,10 +21,11 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace "com.blockblast.mania"
-    compileSdk 34
+    compileSdk 36
     ndkVersion flutter.ndkVersion
 
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
@@ -39,8 +40,8 @@ android {
 
     defaultConfig {
         applicationId "com.blockblast.mania"
-        minSdkVersion 21
-        targetSdkVersion 34
+        minSdkVersion flutter.minSdkVersion
+        targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         multiDexEnabled true
@@ -72,6 +73,7 @@ flutter {
 }
 
 dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
     implementation "androidx.multidex:multidex:2.0.1"
     implementation "com.google.android.gms:play-services-ads:23.2.0"
 }
