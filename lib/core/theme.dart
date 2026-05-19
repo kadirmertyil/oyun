@@ -74,7 +74,7 @@ class AppTheme {
           fontWeight: FontWeight.w700, fontSize: 20, color: AppColors.textHi,
         ),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: AppColors.panel,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
