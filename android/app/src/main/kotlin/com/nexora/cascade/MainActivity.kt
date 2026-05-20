@@ -1,4 +1,4 @@
-package com.blockblast.mania
+package com.nexora.cascade
 
 import io.flutter.embedding.android.FlutterActivity
 

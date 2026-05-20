@@ -1,110 +1,98 @@
+// ============================================================================
+// NEXORA - Cosmic Neon Theme
+// ============================================================================
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-class AppColors {
-  AppColors._();
+class NexoraColors {
+  NexoraColors._();
 
-  // Ana palet — modern, neon tonlu, gece-modu öncelikli
-  static const Color bg            = Color(0xFF0E0B26);
-  static const Color bgDeep        = Color(0xFF080517);
-  static const Color panel         = Color(0xFF1A1538);
-  static const Color panelLight    = Color(0xFF251D52);
-  static const Color accent        = Color(0xFF7B5CFF);   // mor
-  static const Color accent2       = Color(0xFFFF4D9D);   // pembe-magenta
-  static const Color gold          = Color(0xFFFFD24A);   // coin
-  static const Color success       = Color(0xFF35E0A1);
-  static const Color danger        = Color(0xFFFF5C5C);
-  static const Color textHi        = Color(0xFFFFFFFF);
-  static const Color textMed       = Color(0xFFB7B0DA);
-  static const Color textLow       = Color(0xFF7C76A6);
+  // Background gradient stops (deep cosmic) ----------------------------------
+  static const Color bgTop = Color(0xFF0A0420);
+  static const Color bgMid = Color(0xFF1A0B3D);
+  static const Color bgBot = Color(0xFF2D0F4A);
 
-  static const List<Color> blockPalette = [
-    Color(0xFF7B5CFF),
-    Color(0xFFFF4D9D),
-    Color(0xFFFFD24A),
-    Color(0xFF35E0A1),
-    Color(0xFF49B8FF),
-    Color(0xFFFF8B3D),
-    Color(0xFFE5A0FF),
-    Color(0xFF9CFFB1),
+  // UI panels / surfaces ------------------------------------------------------
+  static const Color surface = Color(0xFF180A35);
+  static const Color surfaceLight = Color(0xFF26134F);
+  static const Color border = Color(0xFF3D1F70);
+
+  // Accents -------------------------------------------------------------------
+  static const Color accent = Color(0xFF00E5FF); // cyan glow
+  static const Color accentAlt = Color(0xFFFF2DAA); // magenta glow
+  static const Color textPrimary = Color(0xFFFFFFFF);
+  static const Color textSecondary = Color(0xFFB8A8E0);
+
+  // Gem colors (5 distinct, vibrant, accessible) -----------------------------
+  static const List<Color> gemColors = <Color>[
+    Color(0xFF00E5FF), // 0 - cyan
+    Color(0xFFFF2DAA), // 1 - magenta
+    Color(0xFFFFD600), // 2 - amber
+    Color(0xFF1AFF8C), // 3 - mint
+    Color(0xFFFF6B3D), // 4 - coral
   ];
+
+  // NOVA gem color (special)
+  static const Color novaCore = Color(0xFFFFFFFF);
+  static const Color novaGlow = Color(0xFFFFEB3B);
+
+  // Gradient helpers ---------------------------------------------------------
+  static const LinearGradient bgGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: <Color>[bgTop, bgMid, bgBot],
+    stops: <double>[0.0, 0.5, 1.0],
+  );
+
+  static LinearGradient gemGradient(int colorIndex) {
+    final Color base = gemColors[colorIndex % gemColors.length];
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: <Color>[
+        Color.lerp(base, Colors.white, 0.45)!,
+        base,
+        Color.lerp(base, Colors.black, 0.35)!,
+      ],
+      stops: const <double>[0.0, 0.55, 1.0],
+    );
+  }
 }
 
-class AppTheme {
-  AppTheme._();
+class NexoraTheme {
+  NexoraTheme._();
 
-  static ThemeData get dark {
-    final base = ThemeData.dark(useMaterial3: true);
-    return base.copyWith(
-      scaffoldBackgroundColor: AppColors.bg,
+  static ThemeData build() {
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: NexoraColors.bgTop,
       colorScheme: const ColorScheme.dark(
-        primary: AppColors.accent,
-        secondary: AppColors.accent2,
-        surface: AppColors.panel,
+        primary: NexoraColors.accent,
+        secondary: NexoraColors.accentAlt,
+        surface: NexoraColors.surface,
+        onPrimary: Colors.black,
+        onSecondary: Colors.white,
+        onSurface: NexoraColors.textPrimary,
       ),
-      textTheme: GoogleFonts.poppinsTextTheme(base.textTheme).copyWith(
-        displayLarge: GoogleFonts.poppins(
-          fontWeight: FontWeight.w800, color: AppColors.textHi, letterSpacing: -0.5,
+      textTheme: const TextTheme(
+        displayLarge: TextStyle(
+          fontFamily: 'monospace',
+          fontWeight: FontWeight.w900,
+          letterSpacing: 6,
+          color: NexoraColors.textPrimary,
         ),
-        headlineSmall: GoogleFonts.poppins(
-          fontWeight: FontWeight.w700, color: AppColors.textHi,
+        titleLarge: TextStyle(
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.5,
+          color: NexoraColors.textPrimary,
         ),
-        bodyMedium: GoogleFonts.poppins(color: AppColors.textMed),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.accent,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          textStyle: GoogleFonts.poppins(
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-          ),
-        ),
-      ),
-      iconTheme: const IconThemeData(color: AppColors.textHi),
-      appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        titleTextStyle: GoogleFonts.poppins(
-          fontWeight: FontWeight.w700, fontSize: 20, color: AppColors.textHi,
-        ),
-      ),
-      dialogTheme: DialogTheme(
-        backgroundColor: AppColors.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+        bodyMedium: TextStyle(color: NexoraColors.textSecondary),
+        labelLarge: TextStyle(
+          fontWeight: FontWeight.w700,
+          letterSpacing: 2,
+          color: NexoraColors.textPrimary,
         ),
       ),
     );
   }
-
-  static BoxDecoration get panelDecoration => BoxDecoration(
-    gradient: const LinearGradient(
-      begin: Alignment.topLeft, end: Alignment.bottomRight,
-      colors: [AppColors.panel, AppColors.panelLight],
-    ),
-    borderRadius: BorderRadius.circular(22),
-    border: Border.all(color: Colors.white.withOpacity(0.06)),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withOpacity(0.35),
-        blurRadius: 18,
-        offset: const Offset(0, 6),
-      ),
-    ],
-  );
-
-  static BoxDecoration get backgroundGradient => const BoxDecoration(
-    gradient: RadialGradient(
-      center: Alignment.topCenter,
-      radius: 1.2,
-      colors: [Color(0xFF1B1338), AppColors.bg, AppColors.bgDeep],
-      stops: [0.0, 0.6, 1.0],
-    ),
-  );
 }

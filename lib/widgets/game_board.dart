@@ -1,114 +1,132 @@
-import 'dart:math';
+// ============================================================================
+// NEXORA - Game Board Widget
+// ============================================================================
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../core/constants.dart';
 import '../core/theme.dart';
-import '../models/block_shape.dart';
 import '../models/game_state.dart';
-import 'block_cell.dart';
+import 'gem_widget.dart';
 
-/// 8x8 oyun tahtası — drag-target.
-class GameBoard extends StatefulWidget {
-  const GameBoard({super.key});
+class GameBoardWidget extends StatelessWidget {
+  const GameBoardWidget({
+    super.key,
+    required this.state,
+    required this.onTapCell,
+  });
 
-  @override
-  State<GameBoard> createState() => _GameBoardState();
-}
-
-class _GameBoardState extends State<GameBoard> {
-  final GlobalKey _boardKey = GlobalKey();
+  final GameState state;
+  final void Function(int row, int col) onTapCell;
 
   @override
   Widget build(BuildContext context) {
-    final game = context.watch<GameState>();
     return LayoutBuilder(
-      builder: (ctx, c) {
-        final size = c.maxWidth;
-        final cell = size / GameConstants.boardSize;
-        return DragTarget<TrayDragData>(
-          onWillAcceptWithDetails: (details) {
-            final pos = _toGrid(details.offset, cell, details.data.shape);
-            if (pos == null) return false;
-            game.setPreview(details.data.shape, pos.x, pos.y);
-            return true;
-          },
-          onLeave: (_) => game.clearPreview(),
-          onAcceptWithDetails: (details) {
-            final pos = _toGrid(details.offset, cell, details.data.shape);
-            if (pos == null) return;
-            final ok = game.tryPlace(details.data.trayIndex, pos.x, pos.y);
-            if (!ok) game.clearPreview();
-          },
-          builder: (ctx, _, __) {
-            return Container(
-              key: _boardKey,
-              width: size, height: size,
-              decoration: BoxDecoration(
-                color: AppColors.bgDeep,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double w = constraints.maxWidth;
+        final double h = constraints.maxHeight;
+        // Maintain aspect ratio: cols x rows
+        final double cellByWidth = w / state.cols;
+        final double cellByHeight = h / state.rows;
+        final double cell = cellByWidth < cellByHeight ? cellByWidth : cellByHeight;
+        final double boardW = cell * state.cols;
+        final double boardH = cell * state.rows;
+
+        return Center(
+          child: Container(
+            width: boardW + 16,
+            height: boardH + 16,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: state.supernovaArmed
+                    ? NexoraColors.accentAlt
+                    : NexoraColors.border,
+                width: state.supernovaArmed ? 2.0 : 1.2,
               ),
-              child: Stack(
-                children: [
-                  // Grid arka planı
-                  GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    itemCount: GameConstants.boardSize * GameConstants.boardSize,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: GameConstants.boardSize,
-                    ),
-                    itemBuilder: (ctx, i) {
-                      final x = i % GameConstants.boardSize;
-                      final y = i ~/ GameConstants.boardSize;
-                      final c = game.board[y][x];
-                      // Preview overlay?
-                      Color? previewColor;
-                      bool invalid = false;
-                      if (game.previewCells != null) {
-                        final inPreview = game.previewCells!.any((p) => p.x == x && p.y == y);
-                        if (inPreview) {
-                          previewColor = AppColors.accent;
-                          invalid = !game.previewValid;
-                        }
-                      }
-                      if (c != null) {
-                        return BlockCell(color: c, glow: game.lastClearedCells.any((p) => p.x == x && p.y == y));
-                      }
-                      if (previewColor != null) {
-                        return BlockCell(color: previewColor, isPreview: true, isInvalid: invalid);
-                      }
-                      return const BlockCell(color: null);
-                    },
-                  ),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Color(0x661A0B3D),
+                  Color(0x66100626),
                 ],
               ),
-            );
-          },
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: state.supernovaArmed
+                      ? NexoraColors.accentAlt.withOpacity(0.45)
+                      : NexoraColors.accent.withOpacity(0.18),
+                  blurRadius: 28,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: SizedBox(
+              width: boardW,
+              height: boardH,
+              child: Stack(
+                children: <Widget>[
+                  _grid(boardW, boardH, cell),
+                  for (int r = 0; r < state.rows; r++)
+                    for (int c = 0; c < state.cols; c++)
+                      _gemTile(r, c, cell),
+                ],
+              ),
+            ),
+          ),
         );
       },
     );
   }
 
-  /// Drag offset (global) -> tahtadaki sol-üst hücre (local grid x,y).
-  Point<int>? _toGrid(Offset globalOffset, double cellSize, BlockShape shape) {
-    final box = _boardKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return null;
-    final local = box.globalToLocal(globalOffset);
-    // Shape'in render offset'i: parça widget'i üstte gösteriliyor; sol-üst köşe burada.
-    // Kullanıcı parmağının altındaki hücrenin parçanın yaklaşık ortasına denk gelmesi için 0.5 ofset:
-    final gx = ((local.dx) / cellSize).floor();
-    final gy = ((local.dy) / cellSize).floor();
-    final maxX = GameConstants.boardSize - shape.width;
-    final maxY = GameConstants.boardSize - shape.height;
-    return Point(gx.clamp(0, maxX), gy.clamp(0, maxY));
+  Widget _grid(double w, double h, double cell) {
+    return CustomPaint(
+      size: Size(w, h),
+      painter: _GridLinesPainter(cell: cell),
+    );
+  }
+
+  Widget _gemTile(int row, int col, double cell) {
+    final int kind = state.cellAt(row, col);
+    final bool clearing = state.clearingCells.contains(Cell(row, col));
+    return Positioned(
+      left: col * cell,
+      top: row * cell,
+      width: cell,
+      height: cell,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: state.isProcessing || state.gameOver
+            ? null
+            : () => onTapCell(row, col),
+        child: GemWidget(
+          kind: kind,
+          size: cell,
+          clearing: clearing,
+          armed: state.supernovaArmed && kind != CellKind.empty,
+        ),
+      ),
+    );
   }
 }
 
-/// Tepsiden sürüklenen veriyi kapsar.
-class TrayDragData {
-  final int trayIndex;
-  final BlockShape shape;
-  TrayDragData(this.trayIndex, this.shape);
+class _GridLinesPainter extends CustomPainter {
+  _GridLinesPainter({required this.cell});
+  final double cell;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint p = Paint()
+      ..color = NexoraColors.border.withOpacity(0.35)
+      ..strokeWidth = 0.5;
+    for (double x = 0; x <= size.width + 0.5; x += cell) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+    }
+    for (double y = 0; y <= size.height + 0.5; y += cell) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GridLinesPainter old) => old.cell != cell;
 }

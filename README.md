@@ -1,128 +1,88 @@
-# 🎮 BlockBlast Mania
+# NEXORA — Cascade the Cosmos
 
-Sürükle–bırak blok bulmaca oyunu. **Bağımlılık yapan combo sistemi**, **günlük ödüller**, **rozetler**, **mağaza**, **AdMob (Banner + Interstitial + Rewarded)** ve **In-App Purchase** ile tamamen monetize edilmiş, Android & iOS uyumlu Flutter projesi.
+> Tek dokunuşla galaksiyi patlat. Aynı renkli kristalleri zincirle, **NOVA**'yı uyandır, evrenin enerjisini biriktirip **CASCADE** ile tek renkli her şeyi sil.
 
-> "Tek el daha…" hissini hedefleyen, hyper-casual + puzzle hibrit bir mobil oyundur. Her yaşa hitap eder.
-
----
-
-## ✨ Özellikler
-
-### Oyun Mekaniği
-- 8x8 tahta, 3'lü parça tepsisi (Tetris/Wood Block tarzı)
-- Sürükle-bırak yerleştirme, satır/sütun/3x3 kare temizleme
-- **Combo zinciri** + skor çarpanı (x2, x3, x4…)
-- Yumuşak animasyonlar, partikül efektleri, konfeti
-- Endless mod – oyun yalnızca tahta dolup hamle kalmazsa biter
-
-### Bağımlılık Mekanikleri
-- 🎁 **Günlük ödül zinciri** (7 gün, kaçırırsan zincir biter — geri gelmek zorunda hisseder)
-- 🏆 **Achievements / Rozetler** (skor, combo, oynama serisi)
-- 🔥 **Streak** (üst üste oynanan gün sayısı)
-- 💎 **Coin ekonomisi** (oyundan kazan, mağazadan harca)
-- 🛒 **Power-up'lar**: Bomb, Line Clear, Undo, Shuffle (coin/ad ile)
-- 🎨 **Tema/skin** (mağazadan)
-- ❤️ **Revive**: Game Over'da reklam izleyerek devam et
-
-### Monetizasyon
-- 📺 **Banner Ad** – Ana ekran, oyun ekranı altında
-- 🔁 **Interstitial Ad** – Her N oyunda bir
-- 🎬 **Rewarded Ad** – Coin ödülü, power-up, revive, çift günlük ödül
-- 💳 **In-App Purchase**:
-  - Coin paketleri (Küçük / Orta / Büyük / Mega)
-  - Reklam Kaldır (No-Ads premium)
-  - Premium Tema Paketi
-- ⚙️ Reklam ID'leri ve ürün ID'leri tek dosyadan ayarlanır (`lib/core/config.dart`)
-
-### Teknik
-- Tek kod tabanı: **Flutter** (Android + iOS)
-- Provider ile state management
-- SharedPreferences ile yerel kayıt
-- Google Mobile Ads + Apple ATT (iOS 14+ için tracking izni hazır)
-- Sıfır crash hedefi — null-safe, tüm async hata yakalamalı
-- Türkçe UI (kolay lokalize edilebilir)
+NEXORA, sıfırdan inşa edilmiş, neon-uzay temalı, **özgün** bir kaskad bulmaca oyunudur. Hiçbir asset bağımlılığı yoktur — logo, gem'ler, partiküller ve arka plan tamamen Flutter `CustomPainter` ile çizilir.
 
 ---
 
-## 🚀 Hızlı Başlangıç
+## ✨ Oyun mekaniği
 
-### Gereksinimler
-- Flutter SDK ≥ 3.19
-- Android Studio (Android için) / Xcode 15+ (iOS için)
-- AdMob hesabı, App Store / Play Store geliştirici hesabı
+| Mekanik       | Açıklama |
+|---------------|----------|
+| **Tap to clear** | Bir gem'e dokun → bağlı (4 yönlü) aynı renkli tüm gem'ler temizlenir. Minimum grup boyutu **2**. |
+| **Skor**     | `n × (n-1) × 10 × kombo`. Daha büyük zincir = patlayıcı puan. |
+| **Combo**    | Bir hamleden başka bir gem zinciri otomatik tetiklenirse kombo katlanır. |
+| **NOVA**     | Tek hamlede **6+** zincir kırınca dokunduğun konuma yıldız NOVA gem'i doğar. NOVA'ya dokun → tüm satır + sütun temizlenir. |
+| **Energy**   | Her zincir enerji barını doldurur. Dolduğunda ★ butonu canlanır. |
+| **CASCADE**  | ★'a basıp sonra herhangi bir gem'e dokun: **tüm board'daki o renk silinir**. |
+| **Game over** | Geçerli hamle (2+ aynı renk komşu) kalmadığında evren çöker. |
 
-### Kurulum
+### Renkler
+5 farklı neon ton: **cyan**, **magenta**, **amber**, **mint**, **coral**. Her gem altıgen kesimli, parıltılı, içeride faset/çentik animasyonlu çizilir.
+
+---
+
+## 🚀 Çalıştırma
+
 ```bash
 flutter pub get
-flutter pub run flutter_native_splash:create
-flutter pub run flutter_launcher_icons
 flutter run
 ```
 
-### AdMob & IAP Ayarları
-> **Sadece bu adımı yapmanız yeterli — geri kalan her şey hazır.**
+Hedef platformlar:
+- **Android** — `flutter build apk --release`
+- **iOS** — `flutter build ipa`
+- **Web** — `flutter build web --release` (test edildi, başarılı)
 
-1. **`lib/core/config.dart`** dosyasını aç.
-2. AdMob App ID'ni, Banner / Interstitial / Rewarded reklam birim ID'lerini gir.
-3. IAP ürün ID'lerini Play Console / App Store Connect'te oluşturduğun ID'lerle değiştir.
-4. **Android:** `android/app/src/main/AndroidManifest.xml` içindeki `APPLICATION_ID` meta-data'sına AdMob App ID'ni yaz.
-5. **iOS:** `ios/Runner/Info.plist` içindeki `GADApplicationIdentifier` değerine AdMob iOS App ID'ni yaz.
-
-> Detaylı talimat: **[SETUP_GUIDE.md](SETUP_GUIDE.md)**
-
-### Yayınlama
-- `flutter build appbundle` → Google Play
-- `flutter build ipa` → App Store
-- Detaylı yayınlama akışı `SETUP_GUIDE.md` içinde anlatıldı.
+Kontrol edildi:
+- `flutter analyze` → **No issues found.**
+- `flutter build web --release` → ✓ Built `build/web`
 
 ---
 
-## 📁 Proje Yapısı
+## 📁 Proje yapısı
 
 ```
 lib/
-├── main.dart                 # Giriş noktası
-├── app.dart                  # MaterialApp + Provider kökü
+├── main.dart                     # Giriş noktası, sistem teması
+├── app.dart                      # AppScope (lightweight DI), MaterialApp
 ├── core/
-│   ├── config.dart           # ⚙️ AdMob/IAP ID'leri burada
-│   ├── constants.dart        # Sabitler
-│   ├── theme.dart            # Renk paleti, tema
-│   ├── audio_manager.dart    # Ses & haptic
-│   └── haptics.dart
+│   ├── constants.dart            # Tek noktada oyun ayarları
+│   └── theme.dart                # Renk paleti, ThemeData
 ├── models/
-│   ├── block_shape.dart      # Parça tanımları (19 farklı şekil)
-│   ├── game_state.dart       # Oyun durumu (provider)
-│   ├── player_data.dart      # Coin, rozet, ayar (provider)
-│   └── shop_item.dart
+│   └── game_state.dart           # Tüm oyun mantığı (flood fill, NOVA, gravity, refill)
 ├── services/
-│   ├── ads_service.dart      # Banner / Interstitial / Rewarded
-│   ├── iap_service.dart      # In-App Purchase
-│   └── storage_service.dart  # Yerel kayıt
+│   └── storage_service.dart      # SharedPreferences (high score)
 ├── screens/
 │   ├── splash_screen.dart
-│   ├── home_screen.dart
-│   ├── game_screen.dart
-│   ├── game_over_screen.dart
-│   ├── shop_screen.dart
-│   ├── settings_screen.dart
-│   ├── daily_reward_screen.dart
-│   └── achievements_screen.dart
+│   ├── home_screen.dart          # Logo + istatistikler + How to play
+│   ├── game_screen.dart          # Tahta + HUD + CASCADE butonu
+│   └── game_over_screen.dart
 └── widgets/
-    ├── game_board.dart
-    ├── shape_tray.dart
-    ├── score_panel.dart
-    ├── power_up_bar.dart
-    ├── coin_chip.dart
-    └── animated_button.dart
+    ├── nexora_logo.dart          # Animasyonlu logo (CustomPainter)
+    ├── cosmic_background.dart    # Arka plan + yıldız alanı
+    ├── gem_widget.dart           # Tek gem (altıgen + parıltı)
+    ├── game_board.dart           # 6×9 grid render + tap mantığı
+    └── score_panel.dart          # Score / Best / Combo / Energy bar
 ```
 
 ---
 
-## 🛡️ Yasal & Politika
+## 🛠 Tasarım kararları
 
-- Privacy Policy şablonu için `SETUP_GUIDE.md` içinde örnek var.
-- iOS 14+ App Tracking Transparency (ATT) izni isteme akışı entegre.
-- COPPA/Family policy uyumu için AdMob kontrolünden ayar yapılmalı (rehber dosyada).
+- **Tek bağımlılık**: `shared_preferences`. Reklam SDK'leri, IAP, audio paketleri **kaldırıldı** — bunlar konfigürasyon hatası riski yaratan ve kullanıcının ayrı kurulum yapmasını gerektiren sorunlardı.
+- **InheritedWidget tabanlı DI** (Provider yerine). Daha az bağımlılık, daha az hata yüzeyi.
+- **Tek async-zinciri**: `GameState.handleTap` her atomik kullanıcı eylemini tek bir `_isProcessing` flag'i ile koruyor. Çift tıklama / yarış koşulu yok.
+- **Sınır kontrolü her okumada**: `cellAt`, `_floodFill`, `_inBounds`. `IndexOutOfRange` imkansız.
+- **Game over algılama**: tüm board'da `>= 2` aynı renk komşu yoksa **veya** CASCADE yetisi hazır değilse oyun biter. CASCADE hazırsa oyuncu sıkışıklığı kırabilir.
+- **Sıfır asset bağımlılığı**: PNG launcher ikonu yok; uygulama çalışır. Kullanıcı isterse kendi `mipmap/ic_launcher`'ını üretebilir.
+
+---
+
+## 📸 Logo
+
+Tamamen kodla çizilen, animasyonlu altı köşeli yıldız: dış halka SweepGradient ile döner, iç çekirdek nabız atar, dış glow kozmik atmosferi tamamlar. Kelime işareti `NEXORA` ShaderMask gradyanlı, harf aralığı `letterSpacing: 12` ile mimari hava verir.
 
 ## 📄 Lisans
 MIT
