@@ -1,128 +1,132 @@
 # 🎮 BlockBlast Mania
 
-Sürükle–bırak blok bulmaca oyunu. **Bağımlılık yapan combo sistemi**, **günlük ödüller**, **rozetler**, **mağaza**, **AdMob (Banner + Interstitial + Rewarded)** ve **In-App Purchase** ile tamamen monetize edilmiş, Android & iOS uyumlu Flutter projesi.
+Devasa, bağımlılık yapan blok bulmaca oyunu. **6 oyun modu**, **200 macera bölümü**, **Battle Pass**, **Şans Çarkı**, **Boss savaşları** ve daha fazlası.
 
-> "Tek el daha…" hissini hedefleyen, hyper-casual + puzzle hibrit bir mobil oyundur. Her yaşa hitap eder.
+> Flutter + Provider, Google Mobile Ads + In-App Purchase entegre. Play Store'a hazır temel.
+
+📥 **APK İndir:** [`releases/`](releases/) klasörüne bak.
 
 ---
 
 ## ✨ Özellikler
 
-### Oyun Mekaniği
-- 8x8 tahta, 3'lü parça tepsisi (Tetris/Wood Block tarzı)
-- Sürükle-bırak yerleştirme, satır/sütun/3x3 kare temizleme
-- **Combo zinciri** + skor çarpanı (x2, x3, x4…)
-- Yumuşak animasyonlar, partikül efektleri, konfeti
-- Endless mod – oyun yalnızca tahta dolup hamle kalmazsa biter
+### 🎯 6 Oyun Modu
+- **Klasik** — Sonsuz, klasik 8x8 wood-block
+- **Macera** — 200 bölüm (10 chapter × 20 level), her birinde farklı hedef ve yıldızlama (1-3)
+- **Time Attack** — 90 saniye en yüksek skor
+- **Zen** — Süresiz, baskısız, sakin oyun
+- **Günlük Meydan Okuma** — Tüm dünya aynı tahta (deterministic seed)
+- **Boss Savaşı** — 8 farklı boss (Slime → Void Lord)
 
-### Bağımlılık Mekanikleri
-- 🎁 **Günlük ödül zinciri** (7 gün, kaçırırsan zincir biter — geri gelmek zorunda hisseder)
-- 🏆 **Achievements / Rozetler** (skor, combo, oynama serisi)
-- 🔥 **Streak** (üst üste oynanan gün sayısı)
-- 💎 **Coin ekonomisi** (oyundan kazan, mağazadan harca)
-- 🛒 **Power-up'lar**: Bomb, Line Clear, Undo, Shuffle (coin/ad ile)
-- 🎨 **Tema/skin** (mağazadan)
-- ❤️ **Revive**: Game Over'da reklam izleyerek devam et
+### 💎 Ekonomi & Monetizasyon
+- **Çift para birimi:** Coin + Gem
+- **Enerji sistemi:** 5 enerji, 20 dakikada bir dolar
+- **IAP:** 4 coin paketi, 4 gem paketi, Starter Pack, Weekly Deal, Battle Pass, Remove Ads, VIP, Premium Themes
+- **AdMob:** Banner + Interstitial + Rewarded + Rewarded Interstitial
 
-### Monetizasyon
-- 📺 **Banner Ad** – Ana ekran, oyun ekranı altında
-- 🔁 **Interstitial Ad** – Her N oyunda bir
-- 🎬 **Rewarded Ad** – Coin ödülü, power-up, revive, çift günlük ödül
-- 💳 **In-App Purchase**:
-  - Coin paketleri (Küçük / Orta / Büyük / Mega)
-  - Reklam Kaldır (No-Ads premium)
-  - Premium Tema Paketi
-- ⚙️ Reklam ID'leri ve ürün ID'leri tek dosyadan ayarlanır (`lib/core/config.dart`)
+### 🎁 İçerik
+- **12 karakter** — her birinde farklı pasif buff (skor/coin/XP/gem)
+- **20+ skin paleti** — Klasik, Neon, Galaxy, Aurora, Sakura, Ejderha, Buz...
+- **8 arka plan teması**
+- **16 avatar**
+- **9 power-up:** Bomb, Hammer, Shuffle, Undo, Line, Swap, Freeze, Rainbow, Magnet
 
-### Teknik
-- Tek kod tabanı: **Flutter** (Android + iOS)
-- Provider ile state management
-- SharedPreferences ile yerel kayıt
-- Google Mobile Ads + Apple ATT (iOS 14+ için tracking izni hazır)
-- Sıfır crash hedefi — null-safe, tüm async hata yakalamalı
-- Türkçe UI (kolay lokalize edilebilir)
+### 🏆 İlerleme
+- **Battle Pass** — 100 tier, free + premium track, sezonluk
+- **Görev sistemi** — Günlük 3 + Haftalık 5 görev, otomatik üretim
+- **Şans Çarkı** — Günlük bedava spin + reklamla + gem ile
+- **Profil & XP** — Seviye atla, ödül kazan
+- **35+ achievement**
+- **Leaderboard** — Bot oyuncularla deterministic global sıralama
+- **Etkinlikler** — Hafta sonu 2x coin, Monthly Skin, Boss Marathon, Lucky Friday
+
+### 🎵 UX
+- TR + EN lokalizasyon
+- Tutorial ekranı (6 adım)
+- Pause menu
+- Confetti, particle efektleri
+- Vibration/haptic
+- Müzik + 16+ SFX (asset slotları hazır)
+- 9 lottie animasyon slotu
 
 ---
 
 ## 🚀 Hızlı Başlangıç
 
-### Gereksinimler
-- Flutter SDK ≥ 3.19
-- Android Studio (Android için) / Xcode 15+ (iOS için)
-- AdMob hesabı, App Store / Play Store geliştirici hesabı
+### APK ile dene
+```
+releases/v2.0.0-beta2/BlockBlast-v2.0.0-beta2-universal.apk
+```
+Telefona at, "bilinmeyen kaynaklardan yükle" ile yükle.
 
-### Kurulum
+### Geliştirme
 ```bash
 flutter pub get
-flutter pub run flutter_native_splash:create
-flutter pub run flutter_launcher_icons
 flutter run
 ```
 
-### AdMob & IAP Ayarları
-> **Sadece bu adımı yapmanız yeterli — geri kalan her şey hazır.**
-
-1. **`lib/core/config.dart`** dosyasını aç.
-2. AdMob App ID'ni, Banner / Interstitial / Rewarded reklam birim ID'lerini gir.
-3. IAP ürün ID'lerini Play Console / App Store Connect'te oluşturduğun ID'lerle değiştir.
-4. **Android:** `android/app/src/main/AndroidManifest.xml` içindeki `APPLICATION_ID` meta-data'sına AdMob App ID'ni yaz.
-5. **iOS:** `ios/Runner/Info.plist` içindeki `GADApplicationIdentifier` değerine AdMob iOS App ID'ni yaz.
-
-> Detaylı talimat: **[SETUP_GUIDE.md](SETUP_GUIDE.md)**
-
-### Yayınlama
-- `flutter build appbundle` → Google Play
-- `flutter build ipa` → App Store
-- Detaylı yayınlama akışı `SETUP_GUIDE.md` içinde anlatıldı.
+### Build
+```bash
+flutter build apk --release           # Universal
+flutter build apk --release --split-per-abi  # 3 ABI ayrı
+flutter build appbundle --release     # Play Store .aab
+```
 
 ---
 
-## 📁 Proje Yapısı
+## 📚 Dokümantasyon
+
+- [`SETUP_GUIDE.md`](SETUP_GUIDE.md) — AdMob, IAP, keystore kurulumu
+- [`releases/README.md`](releases/README.md) — APK indirme linkleri
+- [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) — Otomatik APK üreten CI
+
+---
+
+## 🏗️ Mimari
 
 ```
 lib/
-├── main.dart                 # Giriş noktası
-├── app.dart                  # MaterialApp + Provider kökü
-├── core/
-│   ├── config.dart           # ⚙️ AdMob/IAP ID'leri burada
-│   ├── constants.dart        # Sabitler
-│   ├── theme.dart            # Renk paleti, tema
-│   ├── audio_manager.dart    # Ses & haptic
-│   └── haptics.dart
-├── models/
-│   ├── block_shape.dart      # Parça tanımları (19 farklı şekil)
-│   ├── game_state.dart       # Oyun durumu (provider)
-│   ├── player_data.dart      # Coin, rozet, ayar (provider)
-│   └── shop_item.dart
-├── services/
-│   ├── ads_service.dart      # Banner / Interstitial / Rewarded
-│   ├── iap_service.dart      # In-App Purchase
-│   └── storage_service.dart  # Yerel kayıt
-├── screens/
-│   ├── splash_screen.dart
-│   ├── home_screen.dart
-│   ├── game_screen.dart
-│   ├── game_over_screen.dart
-│   ├── shop_screen.dart
-│   ├── settings_screen.dart
-│   ├── daily_reward_screen.dart
-│   └── achievements_screen.dart
-└── widgets/
-    ├── game_board.dart
-    ├── shape_tray.dart
-    ├── score_panel.dart
-    ├── power_up_bar.dart
-    ├── coin_chip.dart
-    └── animated_button.dart
+├── core/           # config, theme, audio, i18n, constants
+├── models/         # game_state, player_data, level, quest, battle_pass,
+│                   # character, boss, lucky_wheel, leaderboard, event
+├── services/       # ads, iap, storage, quest, battle_pass, notification,
+│                   # leaderboard, telemetry, tutorial
+├── screens/        # 22 ekran: home, game, mode_select, adventure, boss,
+│                   # battle_pass, lucky_wheel, quest, profile, leaderboard,
+│                   # shop, daily_reward, achievements, events, inventory,
+│                   # character_select, settings, splash, tutorial, ...
+└── widgets/        # game_board, shape_tray, score_panel, power_up_bar,
+                    # avatar, level_progress, lucky_wheel_widget, mode_card,
+                    # quest_card, particle_burst, pause_overlay, ...
 ```
+
+`Provider` ile state management, `SharedPreferences` ile kalıcılık.
 
 ---
 
-## 🛡️ Yasal & Politika
+## 📦 Bağımlılıklar (özet)
+- `provider`, `shared_preferences`, `intl`, `path_provider`, `uuid`
+- `google_mobile_ads`, `in_app_purchase`
+- `audioplayers`, `vibration`
+- `google_fonts`, `confetti`, `flutter_animate`, `lottie`, `shimmer`, `percent_indicator`
+- `flutter_local_notifications`, `share_plus`, `url_launcher`
 
-- Privacy Policy şablonu için `SETUP_GUIDE.md` içinde örnek var.
-- iOS 14+ App Tracking Transparency (ATT) izni isteme akışı entegre.
-- COPPA/Family policy uyumu için AdMob kontrolünden ayar yapılmalı (rehber dosyada).
+---
+
+## 📱 Hedef Platformlar
+- ✅ Android (minSdk 21 / Android 5.0+, targetSdk 34)
+- ✅ iOS (yapılandırma gerek; AdMob & IAP kurulu)
+
+---
+
+## 🪙 Yayın Öncesi Yapılacaklar
+1. `lib/core/config.dart` → `useTestAds = false` yap
+2. AdMob konsolundan gerçek banner/interstitial/rewarded ID'lerini gir
+3. Play Console / App Store Connect'te `AppConfig.allProductIds` IAP'larını oluştur
+4. Release keystore üret (`SETUP_GUIDE.md` bölüm 4)
+5. `assets/` klasörlerine gerçek görsel/ses/lottie dosyalarını ekle (APK boyutu için)
+
+---
 
 ## 📄 Lisans
-MIT
+İstediğin şekilde kullan.

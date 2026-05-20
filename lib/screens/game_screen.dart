@@ -15,7 +15,9 @@ import '../widgets/game_board.dart';
 import '../widgets/power_up_bar.dart';
 import '../widgets/score_panel.dart';
 import '../widgets/shape_tray.dart';
+import '../widgets/pause_overlay.dart';
 import 'game_over_screen.dart';
+import 'home_screen.dart';
 import 'shop_screen.dart';
 
 class GameScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   bool _navigatedToOver = false;
+  bool _paused = false;
   Timer? _ticker;
 
   @override
@@ -44,7 +47,7 @@ class _GameScreenState extends State<GameScreen> {
     });
 
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted || _paused) return;
       final g = context.read<GameState>();
       g.tickSecond();
     });
@@ -70,6 +73,20 @@ class _GameScreenState extends State<GameScreen> {
       });
     }
 
+    if (_paused) {
+      return PauseOverlay(
+        onResume: () => setState(() => _paused = false),
+        onRestart: () {
+          setState(() => _paused = false);
+          context.read<GameState>().newGame(mode: context.read<GameState>().mode);
+        },
+        onQuit: () {
+          Navigator.pushAndRemoveUntil(context,
+            MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false);
+        },
+      );
+    }
+
     return Scaffold(
       body: Container(
         decoration: AppTheme.backgroundFor(player.selectedTheme),
@@ -85,8 +102,8 @@ class _GameScreenState extends State<GameScreen> {
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, color: AppColors.textHi),
-                        onPressed: () => _confirmExit(context),
+                        icon: const Icon(Icons.pause_rounded, color: AppColors.textHi),
+                        onPressed: () => setState(() => _paused = true),
                       ),
                       const SizedBox(width: 4),
                       CharacterPortrait(characterId: player.selectedCharacter, size: 36),

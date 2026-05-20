@@ -6,6 +6,7 @@ import '../models/player_data.dart';
 import '../widgets/avatar_widget.dart';
 import '../widgets/level_progress.dart';
 import '../widgets/section_header.dart';
+import 'character_select_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -27,6 +28,19 @@ class ProfileScreen extends StatelessWidget {
                 color: AppColors.textHi, fontSize: 22, fontWeight: FontWeight.w900))),
               const SizedBox(height: 8),
               LevelProgressBar(player: p),
+              const SizedBox(height: 16),
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                decoration: AppTheme.panelDecoration,
+                child: ListTile(
+                  onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const CharacterSelectScreen())),
+                  leading: const Icon(Icons.person_rounded, color: AppColors.accent),
+                  title: const Text('Karakter Seç',
+                    style: TextStyle(color: AppColors.textHi, fontWeight: FontWeight.w700)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textMed),
+                ),
+              ),
               const SizedBox(height: 20),
               const SectionHeader(title: 'İstatistikler'),
               _StatTile('Oynanan Oyun', '${p.gamesPlayed}'),
