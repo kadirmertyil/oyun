@@ -4,8 +4,9 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../core/config.dart';
 import '../models/player_data.dart';
+import 'telemetry_service.dart';
 
-/// In-App Purchase yönetimi.
+/// In-App Purchase yönetimi — coin/gem/bundle/remove-ads/VIP/battle-pass.
 class IapService {
   IapService({required this.playerData});
 
@@ -20,7 +21,6 @@ class IapService {
   bool get isAvailable => _available;
   List<ProductDetails> get products => _products;
 
-  /// Satın alma sonucu UI'ye iletmek için
   final ValueNotifier<String?> purchaseMessage = ValueNotifier(null);
   final ValueNotifier<bool> isPurchasing = ValueNotifier(false);
 
@@ -38,7 +38,6 @@ class IapService {
     );
 
     await loadProducts();
-    // Önceden satın alınanları geri yükle (özellikle iOS için zorunlu)
     unawaited(restorePurchases());
   }
 
@@ -126,16 +125,53 @@ class IapService {
 
   Future<void> _grant(PurchaseDetails p) async {
     final id = p.productID;
+    TelemetryService.instance.purchase(id);
+
     if (AppConfig.coinPackages.containsKey(id)) {
       final amount = AppConfig.coinPackages[id]!;
       await playerData.addCoins(amount);
       purchaseMessage.value = '$amount coin hesabına eklendi! 🎉';
+    } else if (AppConfig.gemPackages.containsKey(id)) {
+      final amount = AppConfig.gemPackages[id]!;
+      await playerData.addGems(amount);
+      purchaseMessage.value = '$amount elmas hesabına eklendi! 💎';
+    } else if (AppConfig.bundlePackages.containsKey(id)) {
+      final pkg = AppConfig.bundlePackages[id]!;
+      final coins = pkg['coins'] as int? ?? 0;
+      final gems = pkg['gems'] as int? ?? 0;
+      final items = (pkg['items'] as List?)?.cast<String>() ?? const <String>[];
+      if (coins > 0) await playerData.addCoins(coins);
+      if (gems > 0) await playerData.addGems(gems);
+      for (final item in items) {
+        if (item.startsWith('skin_')) {
+          await playerData.ownSkin(item.replaceFirst('skin_', ''));
+        } else if (item.startsWith('theme_')) {
+          await playerData.ownTheme(item.replaceFirst('theme_', ''));
+        } else if (item.startsWith('avatar_')) {
+          await playerData.ownAvatar(item);
+        } else if (item.startsWith('char_')) {
+          await playerData.ownCharacter(item);
+        } else if (item == 'battle_pass_premium') {
+          await playerData.setBattlePassPremium(true);
+        }
+      }
+      purchaseMessage.value = 'Paket alındı! 🎁';
     } else if (id == AppConfig.iapRemoveAds) {
       await playerData.setRemoveAdsPurchased(true);
-      purchaseMessage.value = 'Reklamlar kaldırıldı! 🎉';
+      purchaseMessage.value = 'Reklamlar kaldırıldı! 🚫📱';
     } else if (id == AppConfig.iapPremiumThemes) {
       await playerData.setPremiumThemesPurchased(true);
-      purchaseMessage.value = 'Premium temalar kilidi açıldı! 🎨';
+      purchaseMessage.value = 'Premium temalar açıldı! 🎨';
+    } else if (id == AppConfig.iapBundleAllSkins) {
+      // Tüm skin'leri ver
+      // Catalog'a erişim circular import — burada user data'da işaretle.
+      await playerData.ownSkin('all_unlocked');
+      purchaseMessage.value = 'Tüm skinler açıldı! 🌈';
+    } else if (id == AppConfig.iapVip) {
+      await playerData.setVipMember(true);
+      await playerData.addCoins(2000);
+      await playerData.addGems(150);
+      purchaseMessage.value = 'VIP üyelik aktif! 👑';
     }
     await playerData.unlockAchievement('first_purchase');
   }

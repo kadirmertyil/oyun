@@ -7,191 +7,166 @@ import '../core/theme.dart';
 import '../models/game_state.dart';
 import '../models/player_data.dart';
 import '../services/ads_service.dart';
+import '../services/leaderboard_service.dart';
 import '../widgets/animated_button.dart';
-import '../widgets/banner_ad_widget.dart';
-import 'game_screen.dart';
 import 'home_screen.dart';
 
 class GameOverScreen extends StatefulWidget {
   const GameOverScreen({super.key});
-
   @override
   State<GameOverScreen> createState() => _GameOverScreenState();
 }
 
 class _GameOverScreenState extends State<GameOverScreen> {
   late ConfettiController _confetti;
-  bool _newRecord = false;
 
   @override
   void initState() {
     super.initState();
     _confetti = ConfettiController(duration: const Duration(seconds: 2));
     final game = context.read<GameState>();
-    final player = context.read<PlayerData>();
-    if (game.score >= player.highScore && game.score > 0) {
-      _newRecord = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _confetti.play());
+    if (game.goalReached || game.score > context.read<PlayerData>().highScore) {
+      _confetti.play();
     }
+    // Leaderboard submit
+    context.read<LeaderboardService>().submitScore(game.score);
   }
 
   @override
-  void dispose() {
-    _confetti.dispose();
-    super.dispose();
-  }
+  void dispose() { _confetti.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
-    final game = context.watch<GameState>();
+    final game = context.read<GameState>();
     final player = context.watch<PlayerData>();
     final ads = context.read<AdsService>();
-    final canRevive = !game.revivedThisGame; // her oyunda 1 kez revive
+    final isNewRecord = game.score >= player.highScore && game.score > 0;
+    final won = game.goalReached;
 
     return Scaffold(
       body: Container(
-        decoration: AppTheme.backgroundGradient,
+        decoration: AppTheme.backgroundFor(player.selectedTheme),
         child: SafeArea(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConfettiWidget(
-                    confettiController: _confetti,
-                    blastDirectionality: BlastDirectionality.explosive,
-                    numberOfParticles: 28,
-                    maxBlastForce: 28,
-                    minBlastForce: 8,
-                    emissionFrequency: 0.05,
-                    gravity: 0.18,
-                    colors: const [
-                      AppColors.accent, AppColors.accent2, AppColors.gold, AppColors.success,
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Stack(children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: 24),
-                    Center(
-                      child: Text(
-                        _newRecord ? 'YENİ REKOR!' : 'OYUN BİTTİ',
-                        style: TextStyle(
-                          fontSize: 32, fontWeight: FontWeight.w900,
-                          color: _newRecord ? AppColors.gold : AppColors.textHi,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 22),
-                      decoration: AppTheme.panelDecoration,
-                      child: Column(
-                        children: [
-                          const Text('Skorun', style: TextStyle(color: AppColors.textMed, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 6),
-                          Text('${game.score}', style: const TextStyle(
-                            color: AppColors.textHi, fontSize: 56, fontWeight: FontWeight.w900)),
-                          const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              _stat('Rekor', '${player.highScore}'),
-                              _stat('En İyi Combo', 'x${game.bestCombo}'),
-                              _stat('Coin', '${player.coins}'),
-                            ],
-                          ),
-                        ],
-                      ),
+                    Icon(won ? Icons.emoji_events_rounded : Icons.sentiment_dissatisfied_rounded,
+                      color: won ? AppColors.gold : AppColors.accent2, size: 72),
+                    const SizedBox(height: 12),
+                    Text(
+                      won ? 'ZAFER!' : (isNewRecord ? 'YENİ REKOR!' : 'OYUN BİTTİ'),
+                      style: TextStyle(
+                        color: won || isNewRecord ? AppColors.gold : AppColors.textHi,
+                        fontSize: 32, fontWeight: FontWeight.w900),
                     ),
                     const SizedBox(height: 18),
-                    if (canRevive)
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: AppTheme.panelDecoration,
+                      child: Column(children: [
+                        _StatRow('Skor', '${game.score}'),
+                        _StatRow('En İyi Combo', 'x${game.bestCombo}'),
+                        _StatRow('Yerleştirilen', '${game.placedThisGame}'),
+                        _StatRow('Temizlenen Sıra', '${game.linesClearedThisGame}'),
+                        if (game.bossId != null)
+                          _StatRow('Boss Hasar', '${game.bossMaxHp! - (game.bossHp ?? 0)}'),
+                      ]),
+                    ),
+                    const SizedBox(height: 20),
+                    // Revive
+                    if (game.isGameOver && !game.revivedThisGame && !won) ...[
                       AnimatedButton(
                         gradient: const LinearGradient(colors: [AppColors.accent2, AppColors.gold]),
-                        height: 56,
+                        height: 52,
                         onTap: () async {
-                          final ok = await ads.showRewarded(onRewarded: () {
+                          await ads.showRewarded(onRewarded: () {
                             game.revive();
+                            Navigator.pop(context);
                           });
-                          if (!ok && context.mounted) {
-                            // Reklam yüklü değilse, coin ile revive teklif et
-                            final spent = await player.spendCoins(AppConfig.reviveCost);
-                            if (spent) game.revive();
-                          }
-                          if (game.isGameOver == false && context.mounted) {
-                            Navigator.pushReplacement(context,
-                              MaterialPageRoute(builder: (_) => const GameScreen()));
+                        },
+                        child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(Icons.play_circle_rounded, color: Colors.white),
+                          SizedBox(width: 8),
+                          Text('REKLAM İZLE & DEVAM ET', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                        ]),
+                      ),
+                      const SizedBox(height: 8),
+                      AnimatedButton(
+                        color: AppColors.panel,
+                        shadow: false,
+                        height: 48,
+                        onTap: () async {
+                          if (await player.spendCoins(AppConfig.reviveCost)) {
+                            game.revive();
+                            if (mounted) Navigator.pop(context);
                           }
                         },
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.play_circle_filled_rounded, color: Colors.white, size: 24),
-                            SizedBox(width: 8),
-                            Text('REKLAM İZLE & DEVAM ET', style: TextStyle(
-                              fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 1)),
-                          ],
-                        ),
+                        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          const Icon(Icons.monetization_on, color: AppColors.gold, size: 18),
+                          const SizedBox(width: 6),
+                          Text('${AppConfig.reviveCost} coin ile devam et',
+                            style: const TextStyle(color: AppColors.textHi, fontWeight: FontWeight.w700)),
+                        ]),
                       ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 14),
+                    ],
+                    // Yeniden oyna
                     AnimatedButton(
+                      height: 56,
                       onTap: () {
-                        game.newGame();
+                        game.newGame(mode: game.mode);
                         Navigator.pushReplacement(context,
-                          MaterialPageRoute(builder: (_) => const GameScreen()));
+                          MaterialPageRoute(builder: (_) => const HomeScreen()));
                       },
-                      height: 56,
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.refresh_rounded, color: Colors.white),
-                          SizedBox(width: 8),
-                          Text('TEKRAR OYNA', style: TextStyle(
-                            fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1)),
-                        ],
-                      ),
+                      child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.replay_rounded, color: Colors.white, size: 28),
+                        SizedBox(width: 8),
+                        Text('TEKRAR OYNA', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                      ]),
                     ),
-                    const SizedBox(height: 12),
-                    AnimatedButton(
-                      color: AppColors.panel,
-                      height: 56,
-                      onTap: () => Navigator.pushAndRemoveUntil(context,
-                        MaterialPageRoute(builder: (_) => const HomeScreen()),
-                        (_) => false),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.home_rounded, color: Colors.white),
-                          SizedBox(width: 8),
-                          Text('ANA MENÜ', style: TextStyle(
-                            fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1)),
-                        ],
-                      ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () => Navigator.pushAndRemoveUntil(context,
+                        MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false),
+                      child: const Text('ANA MENÜ', style: TextStyle(color: AppColors.textMed, fontWeight: FontWeight.w700)),
                     ),
-                    const Spacer(),
-                    const BannerAdWidget(),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConfettiWidget(
+                confettiController: _confetti,
+                blastDirectionality: BlastDirectionality.explosive,
+                numberOfParticles: 30,
+                emissionFrequency: 0.04,
+                gravity: 0.15,
+                colors: const [AppColors.gold, AppColors.accent, AppColors.accent2, AppColors.success],
+              ),
+            ),
+          ]),
         ),
       ),
     );
   }
+}
 
-  Widget _stat(String label, String value) {
-    return Column(
-      children: [
-        Text(label, style: const TextStyle(color: AppColors.textLow, fontSize: 10, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 2),
-        Text(value, style: const TextStyle(color: AppColors.textHi, fontWeight: FontWeight.w800, fontSize: 18)),
-      ],
+class _StatRow extends StatelessWidget {
+  const _StatRow(this.label, this.value);
+  final String label, value;
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        Expanded(child: Text(label, style: const TextStyle(color: AppColors.textMed, fontWeight: FontWeight.w600))),
+        Text(value, style: const TextStyle(color: AppColors.textHi, fontWeight: FontWeight.w800, fontSize: 16)),
+      ]),
     );
   }
 }

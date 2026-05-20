@@ -10,7 +10,6 @@ import 'shape_preview.dart';
 class ShapeTray extends StatelessWidget {
   const ShapeTray({super.key, required this.cellSize});
 
-  /// Tahtanın hücre boyutu (sürüklenirken aynısını kullan ki ölçek sabit kalsın).
   final double cellSize;
 
   @override

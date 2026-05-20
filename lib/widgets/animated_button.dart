@@ -15,6 +15,7 @@ class AnimatedButton extends StatefulWidget {
     this.enabled = true,
     this.height,
     this.width,
+    this.shadow = true,
   });
 
   final Widget child;
@@ -26,6 +27,7 @@ class AnimatedButton extends StatefulWidget {
   final bool enabled;
   final double? height;
   final double? width;
+  final bool shadow;
 
   @override
   State<AnimatedButton> createState() => _AnimatedButtonState();
@@ -37,7 +39,7 @@ class _AnimatedButtonState extends State<AnimatedButton> {
   @override
   Widget build(BuildContext context) {
     final disabled = !widget.enabled || widget.onTap == null;
-    final defaultGrad = LinearGradient(
+    final defaultGrad = const LinearGradient(
       begin: Alignment.topLeft, end: Alignment.bottomRight,
       colors: [AppColors.accent, AppColors.accent2],
     );
@@ -61,13 +63,13 @@ class _AnimatedButtonState extends State<AnimatedButton> {
               gradient: widget.color != null ? null : (widget.gradient ?? defaultGrad),
               color: widget.color,
               borderRadius: BorderRadius.circular(widget.borderRadius),
-              boxShadow: [
+              boxShadow: widget.shadow ? [
                 BoxShadow(
                   color: AppColors.accent.withOpacity(0.30),
                   blurRadius: 18,
                   offset: const Offset(0, 6),
                 ),
-              ],
+              ] : null,
             ),
             child: Center(child: widget.child),
           ),

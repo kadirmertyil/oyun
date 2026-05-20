@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,8 @@ import '../core/theme.dart';
 import '../models/game_state.dart';
 import '../models/player_data.dart';
 import '../services/ads_service.dart';
+import '../services/quest_service.dart';
+import '../widgets/avatar_widget.dart';
 import '../widgets/banner_ad_widget.dart';
 import '../widgets/coin_chip.dart';
 import '../widgets/game_board.dart';
@@ -23,41 +26,55 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   bool _navigatedToOver = false;
+  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
+    final game = context.read<GameState>();
+    final quests = context.read<QuestService>();
+    game.onQuestEvent = ({required String metric, required int amount}) {
+      quests.track(metric, amount);
+    };
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Oyuna girerken aralıklı interstitial göster (önceki oyunlardan birikmişse)
       final ads = context.read<AdsService>();
       final games = context.read<PlayerData>().gamesPlayed;
       ads.maybeShowInterstitial(gamesPlayed: games);
     });
+
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final g = context.read<GameState>();
+      g.tickSecond();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final game = context.watch<GameState>();
+    final player = context.watch<PlayerData>();
 
-    // Game over olduysa bir kere yönlendir
-    if (game.isGameOver && !_navigatedToOver) {
+    if ((game.isGameOver || game.goalReached) && !_navigatedToOver) {
       _navigatedToOver = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await game.finalize();
         if (!mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const GameOverScreen()),
-        );
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const GameOverScreen()));
       });
     }
 
     return Scaffold(
       body: Container(
-        decoration: AppTheme.backgroundGradient,
+        decoration: AppTheme.backgroundFor(player.selectedTheme),
         child: SafeArea(
           child: LayoutBuilder(builder: (ctx, c) {
-            // Tahta boyutu hesabı: ekran genişliği - padding
             final boardSize = (c.maxWidth - 32).clamp(0.0, 480.0);
             final cell = boardSize / GameConstants.boardSize;
             return Column(
@@ -68,12 +85,18 @@ class _GameScreenState extends State<GameScreen> {
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textHi),
-                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.textHi),
+                        onPressed: () => _confirmExit(context),
                       ),
+                      const SizedBox(width: 4),
+                      CharacterPortrait(characterId: player.selectedCharacter, size: 36),
                       const Spacer(),
-                      CoinChip(onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const ShopScreen()))),
+                      const CurrencyBar(showEnergy: false),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        icon: const Icon(Icons.shopping_cart_rounded, color: AppColors.textHi, size: 22),
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShopScreen())),
+                      ),
                     ],
                   ),
                 ),
@@ -86,18 +109,15 @@ class _GameScreenState extends State<GameScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: SizedBox(width: boardSize, height: boardSize, child: const GameBoard()),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 // Tepsi
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: ShapeTray(cellSize: cell),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 // Power-up'lar
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: PowerUpBar(),
-                ),
+                const PowerUpBar(),
                 const Spacer(),
                 const BannerAdWidget(),
               ],
@@ -106,5 +126,20 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmExit(BuildContext context) async {
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Oyundan çık?'),
+        content: const Text('Mevcut oyun kaybolacak. Devam etmek istiyor musun?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Çık')),
+        ],
+      ),
+    );
+    if (shouldExit == true && mounted) Navigator.pop(context);
   }
 }

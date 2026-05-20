@@ -8,7 +8,7 @@ import '../models/block_shape.dart';
 import '../models/game_state.dart';
 import 'block_cell.dart';
 
-/// 8x8 oyun tahtası — drag-target.
+/// 8x8 oyun tahtası — drag-target + hammer/bomb hedefleme.
 class GameBoard extends StatefulWidget {
   const GameBoard({super.key});
 
@@ -22,6 +22,7 @@ class _GameBoardState extends State<GameBoard> {
   @override
   Widget build(BuildContext context) {
     final game = context.watch<GameState>();
+    final boardThemeBg = BoardThemeCatalog.byId(game.playerData.selectedTheme)!.boardBg;
     return LayoutBuilder(
       builder: (ctx, c) {
         final size = c.maxWidth;
@@ -45,44 +46,69 @@ class _GameBoardState extends State<GameBoard> {
               key: _boardKey,
               width: size, height: size,
               decoration: BoxDecoration(
-                color: AppColors.bgDeep,
+                color: boardThemeBg,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
-              child: Stack(
-                children: [
-                  // Grid arka planı
-                  GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    itemCount: GameConstants.boardSize * GameConstants.boardSize,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: GameConstants.boardSize,
-                    ),
-                    itemBuilder: (ctx, i) {
-                      final x = i % GameConstants.boardSize;
-                      final y = i ~/ GameConstants.boardSize;
-                      final c = game.board[y][x];
-                      // Preview overlay?
-                      Color? previewColor;
-                      bool invalid = false;
-                      if (game.previewCells != null) {
-                        final inPreview = game.previewCells!.any((p) => p.x == x && p.y == y);
-                        if (inPreview) {
-                          previewColor = AppColors.accent;
-                          invalid = !game.previewValid;
-                        }
-                      }
-                      if (c != null) {
-                        return BlockCell(color: c, glow: game.lastClearedCells.any((p) => p.x == x && p.y == y));
-                      }
-                      if (previewColor != null) {
-                        return BlockCell(color: previewColor, isPreview: true, isInvalid: invalid);
-                      }
-                      return const BlockCell(color: null);
-                    },
+              child: GestureDetector(
+                onTapUp: (details) => _onTap(details, cell, game),
+                child: GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  itemCount: GameConstants.boardSize * GameConstants.boardSize,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: GameConstants.boardSize,
                   ),
-                ],
+                  itemBuilder: (ctx, i) {
+                    final x = i % GameConstants.boardSize;
+                    final y = i ~/ GameConstants.boardSize;
+                    final cellColor = game.board[y][x];
+                    Color? previewColor;
+                    bool invalid = false;
+                    if (game.previewCells != null) {
+                      final inPreview = game.previewCells!.any((p) => p.x == x && p.y == y);
+                      if (inPreview) {
+                        previewColor = AppColors.accent;
+                        invalid = !game.previewValid;
+                      }
+                    }
+                    final glow = game.lastClearedCells.any((p) => p.x == x && p.y == y);
+                    Widget cellWidget;
+                    if (cellColor != null) {
+                      cellWidget = BlockCell(color: cellColor, glow: glow);
+                    } else if (previewColor != null) {
+                      cellWidget = BlockCell(color: previewColor, isPreview: true, isInvalid: invalid);
+                    } else {
+                      cellWidget = const BlockCell(color: null);
+                    }
+                    // Hammer/Bomb modunda hedeflenebilir hücreler highlight
+                    if (game.hammerMode && cellColor != null) {
+                      cellWidget = Stack(children: [
+                        cellWidget,
+                        Container(
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: AppColors.danger, width: 2),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ]);
+                    }
+                    if (game.bombMode) {
+                      cellWidget = Stack(children: [
+                        cellWidget,
+                        Container(
+                          margin: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: AppColors.warning, width: 1),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ]);
+                    }
+                    return cellWidget;
+                  },
+                ),
               ),
             );
           },
@@ -91,13 +117,25 @@ class _GameBoardState extends State<GameBoard> {
     );
   }
 
-  /// Drag offset (global) -> tahtadaki sol-üst hücre (local grid x,y).
+  void _onTap(TapUpDetails details, double cell, GameState game) {
+    if (!game.hammerMode && !game.bombMode) return;
+    final box = _boardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final local = box.globalToLocal(details.globalPosition);
+    final gx = (local.dx / cell).floor();
+    final gy = (local.dy / cell).floor();
+    if (gx < 0 || gx >= GameConstants.boardSize || gy < 0 || gy >= GameConstants.boardSize) return;
+    if (game.hammerMode) {
+      game.useHammer(gx, gy);
+    } else if (game.bombMode) {
+      game.useBomb(centerX: gx, centerY: gy);
+    }
+  }
+
   Point<int>? _toGrid(Offset globalOffset, double cellSize, BlockShape shape) {
     final box = _boardKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return null;
     final local = box.globalToLocal(globalOffset);
-    // Shape'in render offset'i: parça widget'i üstte gösteriliyor; sol-üst köşe burada.
-    // Kullanıcı parmağının altındaki hücrenin parçanın yaklaşık ortasına denk gelmesi için 0.5 ofset:
     final gx = ((local.dx) / cellSize).floor();
     final gy = ((local.dy) / cellSize).floor();
     final maxX = GameConstants.boardSize - shape.width;
@@ -106,7 +144,6 @@ class _GameBoardState extends State<GameBoard> {
   }
 }
 
-/// Tepsiden sürüklenen veriyi kapsar.
 class TrayDragData {
   final int trayIndex;
   final BlockShape shape;
