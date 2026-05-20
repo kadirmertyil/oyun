@@ -1,304 +1,465 @@
+// ============================================================================
+// NEXORA - Game State (core logic)
+// ============================================================================
+//
+// Cells encode:
+//   -1   : empty
+//   0..4 : gem color index
+//   100  : NOVA gem (clears row + column when tapped)
+//
+// All public methods that mutate state call notifyListeners() exactly once
+// per atomic user action so the UI animates smoothly.
+// ----------------------------------------------------------------------------
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 
-import '../core/audio_manager.dart';
-import '../core/config.dart';
 import '../core/constants.dart';
-import 'block_shape.dart';
-import 'player_data.dart';
+import '../services/storage_service.dart';
 
-/// 8x8 tahta hücre durumu — null=boş, Color=dolu.
-typedef BoardCell = Color?;
+/// Sentinel values used in the grid.
+class CellKind {
+  CellKind._();
+  static const int empty = -1;
+  static const int nova = 100;
+}
+
+/// A coordinate within the grid. Top-left is (row=0, col=0).
+@immutable
+class Cell {
+  const Cell(this.row, this.col);
+  final int row;
+  final int col;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Cell && other.row == row && other.col == col);
+
+  @override
+  int get hashCode => Object.hash(row, col);
+}
 
 class GameState extends ChangeNotifier {
-  GameState({required this.playerData, required this.audio}) {
-    reset();
+  GameState({required StorageService storage}) : _storage = storage {
+    _highScore = _storage.highScore;
+    _bestCascade = _storage.bestCascade;
+    _initEmptyGrid();
   }
 
-  final PlayerData playerData;
-  final AudioManager audio;
+  final StorageService _storage;
+  final Random _rng = Random();
 
-  late List<List<BoardCell>> _board;
-  List<List<BoardCell>> get board => _board;
-
-  late List<BlockShape?> _tray;
-  List<BlockShape?> get tray => _tray;
+  // Grid is row-major: _grid[row][col]
+  late List<List<int>> _grid;
 
   int _score = 0;
-  int _combo = 0;     // ardışık temizleme zinciri
-  int _bestCombo = 0;
+  int _highScore = 0;
+  int _energy = 0;
+  int _bestCascade = 0;
+  int _lastClearSize = 0;
+  int _comboMultiplier = 0; // increases during chain reactions
   bool _gameOver = false;
-  bool _revivedThisGame = false;
-  Set<Point<int>> _lastClearedCells = <Point<int>>{};
-  // Drag preview
-  List<Point<int>>? _previewCells;
-  bool _previewValid = false;
+  bool _supernovaArmed = false;
+  bool _isProcessing = false;
 
+  // Cells currently animating out (for board widget to overlay particles)
+  final Set<Cell> _clearingCells = <Cell>{};
+
+  // ---- Public getters ------------------------------------------------------
+  List<List<int>> get grid => _grid;
   int get score => _score;
-  int get combo => _combo;
-  int get bestCombo => _bestCombo;
-  bool get isGameOver => _gameOver;
-  bool get revivedThisGame => _revivedThisGame;
-  Set<Point<int>> get lastClearedCells => _lastClearedCells;
-  List<Point<int>>? get previewCells => _previewCells;
-  bool get previewValid => _previewValid;
+  int get highScore => _highScore;
+  int get energy => _energy;
+  int get energyMax => GameConstants.energyMax;
+  int get bestCascade => _bestCascade;
+  int get lastClearSize => _lastClearSize;
+  int get comboMultiplier => _comboMultiplier;
+  bool get gameOver => _gameOver;
+  bool get supernovaArmed => _supernovaArmed;
+  bool get isProcessing => _isProcessing;
+  bool get canActivateSupernova => _energy >= GameConstants.energyMax;
+  Set<Cell> get clearingCells => _clearingCells;
+  int get rows => GameConstants.boardRows;
+  int get cols => GameConstants.boardCols;
 
-  // ---------- Lifecycle
-  void reset() {
-    _board = List.generate(
-      GameConstants.boardSize,
-      (_) => List<BoardCell>.filled(GameConstants.boardSize, null, growable: false),
-    );
-    _tray = BlockShapeLibrary.randomTray(GameConstants.trayShapeCount);
-    _score = 0;
-    _combo = 0;
-    _bestCombo = 0;
-    _gameOver = false;
-    _revivedThisGame = false;
-    _lastClearedCells = <Point<int>>{};
-    _previewCells = null;
-    _previewValid = false;
-    notifyListeners();
+  int cellAt(int row, int col) {
+    if (!_inBounds(row, col)) return CellKind.empty;
+    return _grid[row][col];
   }
 
+  // ---- Game lifecycle ------------------------------------------------------
   void newGame() {
-    reset();
-    playerData.registerPlay();
-  }
-
-  // ---------- Drag preview
-  void setPreview(BlockShape shape, int gx, int gy) {
-    final cells = <Point<int>>[];
-    bool valid = true;
-    for (final c in shape.cells) {
-      final x = gx + c.x;
-      final y = gy + c.y;
-      if (x < 0 || x >= GameConstants.boardSize || y < 0 || y >= GameConstants.boardSize) {
-        valid = false;
-        cells.add(Point(x, y));
-      } else if (_board[y][x] != null) {
-        valid = false;
-        cells.add(Point(x, y));
-      } else {
-        cells.add(Point(x, y));
-      }
+    _score = 0;
+    _energy = 0;
+    _lastClearSize = 0;
+    _comboMultiplier = 0;
+    _gameOver = false;
+    _supernovaArmed = false;
+    _isProcessing = false;
+    _clearingCells.clear();
+    _fillGridRandom();
+    // Avoid starting the board in an already-stuck state by re-rolling.
+    int safety = 0;
+    while (!_anyValidMoveExists() && safety < 8) {
+      _fillGridRandom();
+      safety++;
     }
-    _previewCells = cells;
-    _previewValid = valid;
     notifyListeners();
   }
 
-  void clearPreview() {
-    _previewCells = null;
-    _previewValid = false;
+  /// Toggle the supernova ready power.
+  /// Has no effect if energy is not full.
+  void armSupernova() {
+    if (!canActivateSupernova || _isProcessing || _gameOver) return;
+    _supernovaArmed = !_supernovaArmed;
     notifyListeners();
   }
 
-  // ---------- Place
-  /// Bir parçayı verilen sol-üst köşeden tahtaya yerleştirir.
-  /// Başarılıysa true döner.
-  bool tryPlace(int trayIndex, int gx, int gy) {
-    final shape = _tray[trayIndex];
-    if (shape == null) return false;
-    if (!canPlace(shape, gx, gy)) return false;
+  /// Handle a tap on cell (row, col). Resolves all cascading effects.
+  Future<void> handleTap(int row, int col) async {
+    if (_gameOver || _isProcessing) return;
+    if (!_inBounds(row, col)) return;
+    final int kind = _grid[row][col];
+    if (kind == CellKind.empty) return;
 
-    // Yerleştir
-    for (final c in shape.cells) {
-      final x = gx + c.x;
-      final y = gy + c.y;
-      _board[y][x] = shape.color;
-    }
-    final placedCells = shape.cells.length;
-    _score += placedCells * GameConstants.placePointPerCell;
-    _tray[trayIndex] = null;
-
-    audio.place();
-    audio.hapticLight();
-
-    // Temizleme & combo
-    final clears = _resolveClears();
-    if (clears > 0) {
-      _combo += 1;
-      if (_combo > _bestCombo) _bestCombo = _combo;
-      final mult = 1 + (_combo - 1) * (GameConstants.comboMultiplier - 1);
-      final clearScore = clears * GameConstants.linePoints * mult;
-      _score += clearScore.round();
-      // Coin ödülü
-      final coinReward = AppConfig.comboCoinReward * _combo;
-      playerData.addCoins(coinReward);
-      audio.clear();
-      audio.hapticMedium();
-      if (_combo >= 3) {
-        playerData.unlockAchievement('combo_3');
-        audio.combo();
-      }
-      if (_combo >= 5) {
-        playerData.unlockAchievement('combo_5');
-        audio.hapticHeavy();
-      }
-      playerData.unlockAchievement('first_clear');
-    } else {
-      _combo = 0;
-    }
-
-    // Tepside tüm parçalar bittiyse yenile
-    if (_tray.every((s) => s == null)) {
-      _tray = BlockShapeLibrary.randomTray(GameConstants.trayShapeCount);
-    }
-
-    // Skor hedefleri
-    if (_score >= 1000) playerData.unlockAchievement('score_1k');
-    if (_score >= 5000) playerData.unlockAchievement('score_5k');
-    if (_score >= 10000) playerData.unlockAchievement('score_10k');
-
-    // Game over kontrolü
-    if (!_hasAnyValidMove()) {
-      _gameOver = true;
-      audio.gameOver();
-    }
-
-    clearPreview();
+    _isProcessing = true;
     notifyListeners();
-    return true;
-  }
 
-  bool canPlace(BlockShape shape, int gx, int gy) {
-    for (final c in shape.cells) {
-      final x = gx + c.x;
-      final y = gy + c.y;
-      if (x < 0 || x >= GameConstants.boardSize) return false;
-      if (y < 0 || y >= GameConstants.boardSize) return false;
-      if (_board[y][x] != null) return false;
-    }
-    return true;
-  }
-
-  // ---------- Clear lines/columns
-  /// Dolu satır/sütun sayısını tespit et, temizle ve sayısını döndür.
-  int _resolveClears() {
-    final size = GameConstants.boardSize;
-    final fullRows = <int>[];
-    final fullCols = <int>[];
-
-    for (var y = 0; y < size; y++) {
-      bool full = true;
-      for (var x = 0; x < size; x++) {
-        if (_board[y][x] == null) { full = false; break; }
+    try {
+      // Supernova: any tap clears ALL gems of that color from the board.
+      if (_supernovaArmed && kind != CellKind.nova) {
+        await _resolveSupernova(kind);
+        _supernovaArmed = false;
+        _energy = 0;
+        return;
       }
-      if (full) fullRows.add(y);
-    }
-    for (var x = 0; x < size; x++) {
-      bool full = true;
-      for (var y = 0; y < size; y++) {
-        if (_board[y][x] == null) { full = false; break; }
+
+      // NOVA tap: clears row + column.
+      if (kind == CellKind.nova) {
+        await _resolveNova(row, col);
+        return;
       }
-      if (full) fullCols.add(x);
-    }
 
-    final cleared = <Point<int>>{};
-    for (final y in fullRows) {
-      for (var x = 0; x < size; x++) cleared.add(Point(x, y));
+      // Normal tap: flood-fill same color.
+      final List<Cell> group = _floodFill(row, col, kind);
+      if (group.length < GameConstants.minGroupSize) {
+        // Not enough to clear; ignore (visual feedback handled elsewhere).
+        return;
+      }
+      await _resolveClear(group, originRow: row, originCol: col, novaEligible: true);
+    } finally {
+      _isProcessing = false;
+      _supernovaArmed = false; // safety
+      _checkGameOver();
+      notifyListeners();
     }
-    for (final x in fullCols) {
-      for (var y = 0; y < size; y++) cleared.add(Point(x, y));
-    }
-
-    for (final p in cleared) {
-      _board[p.y][p.x] = null;
-    }
-    _lastClearedCells = cleared;
-    return fullRows.length + fullCols.length;
   }
 
-  // ---------- Game over check
-  bool _hasAnyValidMove() {
-    for (final shape in _tray) {
-      if (shape == null) continue;
-      for (var y = 0; y < GameConstants.boardSize; y++) {
-        for (var x = 0; x < GameConstants.boardSize; x++) {
-          if (canPlace(shape, x, y)) return true;
+  // ---- Internal: building & filling the grid -------------------------------
+  void _initEmptyGrid() {
+    _grid = List<List<int>>.generate(
+      GameConstants.boardRows,
+      (_) => List<int>.filled(GameConstants.boardCols, CellKind.empty),
+      growable: false,
+    );
+  }
+
+  void _fillGridRandom() {
+    for (int r = 0; r < GameConstants.boardRows; r++) {
+      for (int c = 0; c < GameConstants.boardCols; c++) {
+        _grid[r][c] = _rng.nextInt(GameConstants.gemColorCount);
+      }
+    }
+  }
+
+  bool _inBounds(int r, int c) =>
+      r >= 0 &&
+      r < GameConstants.boardRows &&
+      c >= 0 &&
+      c < GameConstants.boardCols;
+
+  // ---- Internal: flood fill -----------------------------------------------
+  List<Cell> _floodFill(int startRow, int startCol, int color) {
+    if (color == CellKind.empty || color == CellKind.nova) {
+      return const <Cell>[];
+    }
+    final List<Cell> result = <Cell>[];
+    final Set<Cell> visited = <Cell>{};
+    final List<Cell> stack = <Cell>[Cell(startRow, startCol)];
+
+    while (stack.isNotEmpty) {
+      final Cell c = stack.removeLast();
+      if (!_inBounds(c.row, c.col)) continue;
+      if (visited.contains(c)) continue;
+      if (_grid[c.row][c.col] != color) continue;
+      visited.add(c);
+      result.add(c);
+      stack.add(Cell(c.row - 1, c.col));
+      stack.add(Cell(c.row + 1, c.col));
+      stack.add(Cell(c.row, c.col - 1));
+      stack.add(Cell(c.row, c.col + 1));
+    }
+    return result;
+  }
+
+  // ---- Internal: clearing & cascading -------------------------------------
+  Future<void> _resolveClear(
+    List<Cell> cells, {
+    required int originRow,
+    required int originCol,
+    required bool novaEligible,
+  }) async {
+    if (cells.isEmpty) return;
+
+    final int n = cells.length;
+    _lastClearSize = n;
+    if (n > _bestCascade) {
+      _bestCascade = n;
+      await _storage.setBestCascade(_bestCascade);
+    }
+    _comboMultiplier += 1;
+    final int gained = n * (n - 1) * GameConstants.baseScore * _comboMultiplier;
+    _score += gained;
+
+    // Energy: n * n, capped.
+    _energy = (_energy + n * n).clamp(0, GameConstants.energyMax);
+
+    // Mark cells for clear animation.
+    _clearingCells
+      ..clear()
+      ..addAll(cells);
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+
+    // Empty cells.
+    for (final Cell c in cells) {
+      _grid[c.row][c.col] = CellKind.empty;
+    }
+
+    // Spawn NOVA at origin if threshold met.
+    if (novaEligible && n >= GameConstants.novaThreshold) {
+      if (_inBounds(originRow, originCol)) {
+        _grid[originRow][originCol] = CellKind.nova;
+      }
+    }
+
+    _clearingCells.clear();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    // Apply gravity, then refill from top, then check for chain reactions.
+    _applyGravity();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+
+    _refillFromTop();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+
+    // Auto-chain: detect any group of >= minGroupSize that exists after
+    // refill caused by lucky drops. We only chain NOVAs (placed already)
+    // are NOT auto-triggered. If a refill produced a clearable group at the
+    // same color as the just-cleared one, we cascade it for combo flow.
+    await _maybeAutoCascade();
+
+    if (_score > _highScore) {
+      _highScore = _score;
+      await _storage.setHighScore(_highScore);
+    }
+  }
+
+  Future<void> _maybeAutoCascade() async {
+    // Find largest group on board (deterministic for stability).
+    final List<Cell>? best = _largestExistingGroup();
+    if (best == null || best.length < GameConstants.minGroupSize + 1) {
+      // Reset combo if we don't auto-chain. (Combos must be earned by tapping
+      // again; refill auto-clears only happen when a sizeable group lands.)
+      _comboMultiplier = 0;
+      return;
+    }
+    // Auto-cascade only when the lucky drop yields a >=3 group.
+    final Cell origin = best.first;
+    await _resolveClear(
+      best,
+      originRow: origin.row,
+      originCol: origin.col,
+      novaEligible: true,
+    );
+  }
+
+  List<Cell>? _largestExistingGroup() {
+    final List<List<bool>> seen = List<List<bool>>.generate(
+      GameConstants.boardRows,
+      (_) => List<bool>.filled(GameConstants.boardCols, false),
+      growable: false,
+    );
+    List<Cell>? best;
+    for (int r = 0; r < GameConstants.boardRows; r++) {
+      for (int c = 0; c < GameConstants.boardCols; c++) {
+        if (seen[r][c]) continue;
+        final int kind = _grid[r][c];
+        if (kind == CellKind.empty || kind == CellKind.nova) {
+          seen[r][c] = true;
+          continue;
         }
+        final List<Cell> group = _floodFill(r, c, kind);
+        for (final Cell g in group) {
+          seen[g.row][g.col] = true;
+        }
+        if (group.length >= GameConstants.minGroupSize) {
+          if (best == null || group.length > best.length) best = group;
+        }
+      }
+    }
+    return best;
+  }
+
+  Future<void> _resolveNova(int row, int col) async {
+    final List<Cell> targets = <Cell>[];
+    for (int c = 0; c < GameConstants.boardCols; c++) {
+      if (_grid[row][c] != CellKind.empty) targets.add(Cell(row, c));
+    }
+    for (int r = 0; r < GameConstants.boardRows; r++) {
+      if (r != row && _grid[r][col] != CellKind.empty) {
+        targets.add(Cell(r, col));
+      }
+    }
+    if (targets.isEmpty) return;
+
+    _comboMultiplier += 1;
+    final int n = targets.length;
+    _score += n * 50 * _comboMultiplier;
+    _energy = (_energy + n * 4).clamp(0, GameConstants.energyMax);
+
+    _clearingCells
+      ..clear()
+      ..addAll(targets);
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+
+    for (final Cell t in targets) {
+      _grid[t.row][t.col] = CellKind.empty;
+    }
+    _clearingCells.clear();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    _applyGravity();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    _refillFromTop();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+
+    await _maybeAutoCascade();
+
+    if (_score > _highScore) {
+      _highScore = _score;
+      await _storage.setHighScore(_highScore);
+    }
+  }
+
+  Future<void> _resolveSupernova(int color) async {
+    final List<Cell> targets = <Cell>[];
+    for (int r = 0; r < GameConstants.boardRows; r++) {
+      for (int c = 0; c < GameConstants.boardCols; c++) {
+        if (_grid[r][c] == color) targets.add(Cell(r, c));
+      }
+    }
+    if (targets.isEmpty) return;
+
+    _comboMultiplier += 1;
+    final int n = targets.length;
+    _score += n * 100 * _comboMultiplier;
+
+    _clearingCells
+      ..clear()
+      ..addAll(targets);
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 320));
+
+    for (final Cell t in targets) {
+      _grid[t.row][t.col] = CellKind.empty;
+    }
+    _clearingCells.clear();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    _applyGravity();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    _refillFromTop();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+
+    await _maybeAutoCascade();
+
+    if (_score > _highScore) {
+      _highScore = _score;
+      await _storage.setHighScore(_highScore);
+    }
+  }
+
+  // ---- Internal: gravity & refill ------------------------------------------
+  void _applyGravity() {
+    for (int c = 0; c < GameConstants.boardCols; c++) {
+      int writeRow = GameConstants.boardRows - 1;
+      for (int r = GameConstants.boardRows - 1; r >= 0; r--) {
+        if (_grid[r][c] != CellKind.empty) {
+          final int v = _grid[r][c];
+          if (writeRow != r) {
+            _grid[writeRow][c] = v;
+            _grid[r][c] = CellKind.empty;
+          }
+          writeRow--;
+        }
+      }
+    }
+  }
+
+  void _refillFromTop() {
+    for (int c = 0; c < GameConstants.boardCols; c++) {
+      for (int r = 0; r < GameConstants.boardRows; r++) {
+        if (_grid[r][c] == CellKind.empty) {
+          _grid[r][c] = _rng.nextInt(GameConstants.gemColorCount);
+        }
+      }
+    }
+  }
+
+  // ---- Internal: game-over detection ---------------------------------------
+  bool _anyValidMoveExists() {
+    final List<List<bool>> seen = List<List<bool>>.generate(
+      GameConstants.boardRows,
+      (_) => List<bool>.filled(GameConstants.boardCols, false),
+      growable: false,
+    );
+    for (int r = 0; r < GameConstants.boardRows; r++) {
+      for (int c = 0; c < GameConstants.boardCols; c++) {
+        if (seen[r][c]) continue;
+        final int kind = _grid[r][c];
+        if (kind == CellKind.empty) {
+          seen[r][c] = true;
+          continue;
+        }
+        // NOVA always counts as a valid move.
+        if (kind == CellKind.nova) return true;
+        final List<Cell> g = _floodFill(r, c, kind);
+        for (final Cell gc in g) {
+          seen[gc.row][gc.col] = true;
+        }
+        if (g.length >= GameConstants.minGroupSize) return true;
       }
     }
     return false;
   }
 
-  // ---------- Power-ups
-  /// Bomb: 3x3 alanı temizle (rastgele dolu 3x3 ya da merkez seçilen)
-  bool useBomb({required int centerX, required int centerY}) {
-    bool any = false;
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        final x = centerX + dx;
-        final y = centerY + dy;
-        if (x < 0 || x >= GameConstants.boardSize || y < 0 || y >= GameConstants.boardSize) continue;
-        if (_board[y][x] != null) {
-          _board[y][x] = null;
-          any = true;
-        }
-      }
-    }
-    if (any) {
-      audio.clear();
-      audio.hapticHeavy();
-      notifyListeners();
-    }
-    return any;
-  }
-
-  /// Line clear: bir satırı tamamen temizle
-  bool useLineClear(int rowIndex) {
-    if (rowIndex < 0 || rowIndex >= GameConstants.boardSize) return false;
-    bool any = false;
-    for (var x = 0; x < GameConstants.boardSize; x++) {
-      if (_board[rowIndex][x] != null) { _board[rowIndex][x] = null; any = true; }
-    }
-    if (any) {
-      audio.clear();
-      audio.hapticMedium();
-      notifyListeners();
-    }
-    return any;
-  }
-
-  /// Shuffle: tepsi parçalarını yeniden üret
-  void useShuffle() {
-    _tray = BlockShapeLibrary.randomTray(GameConstants.trayShapeCount);
-    audio.tap();
-    if (!_hasAnyValidMove()) {
-      _gameOver = true;
-      audio.gameOver();
-    }
-    notifyListeners();
-  }
-
-  /// Revive: oyun bittiğinde tepside yer açıp oyunu sürdür
-  void revive() {
-    _gameOver = false;
-    _revivedThisGame = true;
-    // Tahtanın en alt iki satırını temizleyerek "ikinci şans" ver
-    final size = GameConstants.boardSize;
-    for (var y = size - 2; y < size; y++) {
-      for (var x = 0; x < size; x++) {
-        _board[y][x] = null;
-      }
-    }
-    _tray = BlockShapeLibrary.randomTray(GameConstants.trayShapeCount);
-    audio.victory();
-    notifyListeners();
-  }
-
-  /// Final skoru kaydet — dışarıdan oyun bittiğinde çağrılır.
-  Future<void> finalize() async {
-    await playerData.setHighScore(_score);
-    await playerData.incrementGamesPlayed();
-  }
-
-  // Test/debug helpers
-  @visibleForTesting
-  void debugFillRow(int y, Color c) {
-    for (var x = 0; x < GameConstants.boardSize; x++) { _board[y][x] = c; }
-    notifyListeners();
+  void _checkGameOver() {
+    if (_gameOver) return;
+    if (canActivateSupernova) return; // Player can break stuck state.
+    if (_anyValidMoveExists()) return;
+    _gameOver = true;
+    _storage.incrementGamesPlayed();
   }
 }

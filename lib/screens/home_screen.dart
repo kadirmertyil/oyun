@@ -1,165 +1,277 @@
+// ============================================================================
+// NEXORA - Home Screen
+// ============================================================================
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../core/theme.dart';
-import '../models/game_state.dart';
-import '../models/player_data.dart';
-import '../widgets/animated_button.dart';
-import '../widgets/banner_ad_widget.dart';
-import '../widgets/coin_chip.dart';
-import 'achievements_screen.dart';
-import 'daily_reward_screen.dart';
+import '../widgets/cosmic_background.dart';
+import '../widgets/nexora_logo.dart';
 import 'game_screen.dart';
-import 'settings_screen.dart';
-import 'shop_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerData>();
+    final services = AppScope.of(context);
+    final int hi = services.storage.highScore;
+    final int games = services.storage.gamesPlayed;
+    final int bestCascade = services.storage.bestCascade;
+
     return Scaffold(
-      body: Container(
-        decoration: AppTheme.backgroundGradient,
+      body: CosmicBackground(
         child: SafeArea(
-          child: Column(
-            children: [
-              // Üst bar: ayarlar, coin
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(
-                  children: [
-                    _CircleIcon(
-                      icon: Icons.settings_rounded,
-                      onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: <Widget>[
+                const SizedBox(height: 20),
+                const NexoraLogo(size: 160, tagline: 'CASCADE  THE  COSMOS'),
+                const SizedBox(height: 36),
+                _statsCard(hi, games, bestCascade),
+                const Spacer(),
+                _PlayButton(
+                  onTap: () => Navigator.of(context).push(
+                    PageRouteBuilder<void>(
+                      pageBuilder: (_, __, ___) => const GameScreen(),
+                      transitionsBuilder:
+                          (_, Animation<double> a, __, Widget child) =>
+                              FadeTransition(opacity: a, child: child),
+                      transitionDuration: const Duration(milliseconds: 350),
                     ),
-                    const SizedBox(width: 10),
-                    _CircleIcon(
-                      icon: Icons.emoji_events_rounded,
-                      onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const AchievementsScreen())),
-                    ),
-                    const Spacer(),
-                    CoinChip(onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const ShopScreen()))),
-                  ],
-                ),
-              ),
-              const Spacer(flex: 2),
-              // Logo
-              const Text(
-                'BlockBlast',
-                style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900,
-                  color: AppColors.textHi, letterSpacing: -1),
-              ),
-              const Text(
-                'MANIA',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800,
-                  color: AppColors.gold, letterSpacing: 10),
-              ),
-              const SizedBox(height: 12),
-              Text('REKOR: ${player.highScore}',
-                style: const TextStyle(color: AppColors.textMed, fontWeight: FontWeight.w600, letterSpacing: 2)),
-              const Spacer(flex: 2),
-              // PLAY
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: AnimatedButton(
-                  height: 64,
-                  onTap: () {
-                    context.read<GameState>().newGame();
-                    Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const GameScreen()));
-                  },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
-                      SizedBox(width: 6),
-                      Text('OYNA', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 2)),
-                    ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              // Daily reward
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: AnimatedButton(
-                  gradient: LinearGradient(colors: [AppColors.gold.withOpacity(0.9), AppColors.accent2]),
-                  onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const DailyRewardScreen())),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.card_giftcard_rounded, color: Colors.white),
-                      const SizedBox(width: 8),
-                      Text(
-                        player.canClaimDailyReward()
-                          ? 'GÜNLÜK ÖDÜL HAZIR!'
-                          : 'GÜNLÜK ÖDÜL (${_remaining(player)})',
-                        style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1)),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              // Shop
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: AnimatedButton(
-                  gradient: const LinearGradient(colors: [AppColors.success, AppColors.accent]),
-                  onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const ShopScreen())),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.shopping_bag_rounded, color: Colors.white),
-                      SizedBox(width: 8),
-                      Text('MAĞAZA', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 1)),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(flex: 2),
-              const BannerAdWidget(),
-            ],
+                const SizedBox(height: 20),
+                _howToPlay(context),
+                const SizedBox(height: 20),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  String _remaining(PlayerData p) {
-    if (p.lastDailyRewardMs == 0) return 'şimdi';
-    final next = DateTime.fromMillisecondsSinceEpoch(p.lastDailyRewardMs).add(const Duration(days: 1));
-    final dur = next.difference(DateTime.now());
-    if (dur.isNegative) return 'şimdi';
-    final h = dur.inHours;
-    final m = dur.inMinutes % 60;
-    return '$h sa $m dk';
+  Widget _statsCard(int hi, int games, int bestCascade) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: NexoraColors.surface.withOpacity(0.55),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: NexoraColors.border),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: <Widget>[
+          _stat('HI-SCORE', hi.toString(), NexoraColors.accent),
+          _stat('GAMES', games.toString(), NexoraColors.textPrimary),
+          _stat('BEST CASCADE', bestCascade.toString(), NexoraColors.accentAlt),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String label, String value, Color color) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 9,
+            letterSpacing: 2,
+            color: NexoraColors.textSecondary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: color,
+            letterSpacing: 1,
+            shadows: <Shadow>[
+              Shadow(color: color.withOpacity(0.45), blurRadius: 12),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _howToPlay(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _showHowTo(context),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: NexoraColors.border),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.help_outline, size: 16, color: NexoraColors.textSecondary),
+            SizedBox(width: 6),
+            Text(
+              'HOW  TO  PLAY',
+              style: TextStyle(
+                fontSize: 11,
+                letterSpacing: 2,
+                color: NexoraColors.textSecondary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showHowTo(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return Dialog(
+          backgroundColor: NexoraColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: NexoraColors.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'HOW TO PLAY',
+                  style: TextStyle(
+                    fontSize: 16,
+                    letterSpacing: 3,
+                    fontWeight: FontWeight.w900,
+                    color: NexoraColors.accent,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _rule(Icons.touch_app, 'Tap a gem to clear all connected same-color gems.'),
+                _rule(Icons.bolt, 'Bigger groups = more score (n × (n−1) × 10 × combo).'),
+                _rule(Icons.star, 'Clear 6+ at once to spawn a NOVA gem (clears row & column).'),
+                _rule(Icons.flash_on,
+                    'Fill the Energy bar, then tap the ★ to arm CASCADE: any tap clears all gems of that color.'),
+                _rule(Icons.warning_amber, 'When no group of 2+ exists, the cosmos collapses. Game over.'),
+                const SizedBox(height: 18),
+                Center(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text(
+                      'GOT IT',
+                      style: TextStyle(
+                        color: NexoraColors.accent,
+                        letterSpacing: 3,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _rule(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(icon, size: 18, color: NexoraColors.accentAlt),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 13,
+                color: NexoraColors.textPrimary,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
-class _CircleIcon extends StatelessWidget {
-  const _CircleIcon({required this.icon, required this.onTap});
-  final IconData icon;
+class _PlayButton extends StatefulWidget {
+  const _PlayButton({required this.onTap});
   final VoidCallback onTap;
+
+  @override
+  State<_PlayButton> createState() => _PlayButtonState();
+}
+
+class _PlayButtonState extends State<_PlayButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.panel,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Icon(icon, color: AppColors.textHi, size: 24),
-        ),
-      ),
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (BuildContext context, Widget? _) {
+        final double t = _c.value;
+        return GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 56, vertical: 18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(40),
+              gradient: const LinearGradient(
+                colors: <Color>[NexoraColors.accent, NexoraColors.accentAlt],
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: NexoraColors.accent.withOpacity(0.4 + 0.4 * t),
+                  blurRadius: 30,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: const Text(
+              'PLAY',
+              style: TextStyle(
+                fontSize: 24,
+                letterSpacing: 8,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

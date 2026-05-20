@@ -1,110 +1,262 @@
+// ============================================================================
+// NEXORA - Game Screen
+// ============================================================================
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../core/constants.dart';
+import '../app.dart';
 import '../core/theme.dart';
 import '../models/game_state.dart';
-import '../models/player_data.dart';
-import '../services/ads_service.dart';
-import '../widgets/banner_ad_widget.dart';
-import '../widgets/coin_chip.dart';
+import '../widgets/cosmic_background.dart';
 import '../widgets/game_board.dart';
-import '../widgets/power_up_bar.dart';
 import '../widgets/score_panel.dart';
-import '../widgets/shape_tray.dart';
 import 'game_over_screen.dart';
-import 'shop_screen.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
+
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  bool _navigatedToOver = false;
+  late final GameState _state;
+  bool _shownGameOver = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Oyuna girerken aralıklı interstitial göster (önceki oyunlardan birikmişse)
-      final ads = context.read<AdsService>();
-      final games = context.read<PlayerData>().gamesPlayed;
-      ads.maybeShowInterstitial(gamesPlayed: games);
-    });
+    _state = GameState(storage: AppScope.of(context, listen: false).storage);
+    _state.newGame();
+    _state.addListener(_onChange);
+  }
+
+  void _onChange() {
+    if (_state.gameOver && !_shownGameOver) {
+      _shownGameOver = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          PageRouteBuilder<void>(
+            opaque: false,
+            barrierColor: Colors.black54,
+            pageBuilder: (_, __, ___) => GameOverScreen(
+              score: _state.score,
+              highScore: _state.highScore,
+              onRestart: () {
+                Navigator.of(context).pop();
+                _shownGameOver = false;
+                _state.newGame();
+              },
+              onHome: () {
+                Navigator.of(context).pop(); // pop game over
+                Navigator.of(context).pop(); // back to home
+              },
+            ),
+            transitionsBuilder: (_, Animation<double> a, __, Widget child) =>
+                FadeTransition(opacity: a, child: child),
+          ),
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _state.removeListener(_onChange);
+    _state.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final game = context.watch<GameState>();
-
-    // Game over olduysa bir kere yönlendir
-    if (game.isGameOver && !_navigatedToOver) {
-      _navigatedToOver = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await game.finalize();
-        if (!mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const GameOverScreen()),
-        );
-      });
-    }
-
     return Scaffold(
-      body: Container(
-        decoration: AppTheme.backgroundGradient,
+      body: CosmicBackground(
         child: SafeArea(
-          child: LayoutBuilder(builder: (ctx, c) {
-            // Tahta boyutu hesabı: ekran genişliği - padding
-            final boardSize = (c.maxWidth - 32).clamp(0.0, 480.0);
-            final cell = boardSize / GameConstants.boardSize;
-            return Column(
-              children: [
-                // Üst bar
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textHi),
-                        onPressed: () => Navigator.pop(context),
+          child: AnimatedBuilder(
+            animation: _state,
+            builder: (BuildContext context, Widget? _) {
+              return Column(
+                children: <Widget>[
+                  _topBar(),
+                  const SizedBox(height: 8),
+                  ScorePanel(state: _state),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: GameBoardWidget(
+                        state: _state,
+                        onTapCell: (int r, int c) =>
+                            _state.handleTap(r, c),
                       ),
-                      const Spacer(),
-                      CoinChip(onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const ShopScreen()))),
-                    ],
+                    ),
                   ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: ScorePanel(),
-                ),
-                // Tahta
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SizedBox(width: boardSize, height: boardSize, child: const GameBoard()),
-                ),
-                const SizedBox(height: 18),
-                // Tepsi
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ShapeTray(cellSize: cell),
-                ),
-                const SizedBox(height: 14),
-                // Power-up'lar
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: PowerUpBar(),
-                ),
-                const Spacer(),
-                const BannerAdWidget(),
-              ],
-            );
-          }),
+                  _bottomBar(),
+                  const SizedBox(height: 12),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
+  }
+
+  Widget _topBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.chevron_left,
+                color: NexoraColors.textPrimary, size: 28),
+          ),
+          const Spacer(),
+          const Text(
+            'NEXORA',
+            style: TextStyle(
+              color: NexoraColors.textPrimary,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 8,
+              fontSize: 16,
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            onPressed: () => _confirmRestart(),
+            icon: const Icon(Icons.refresh,
+                color: NexoraColors.textPrimary, size: 24),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bottomBar() {
+    final bool ready = _state.canActivateSupernova;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _hint(_state),
+          ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: ready ? _state.armSupernova : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 70,
+              height: 70,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: ready
+                    ? const LinearGradient(
+                        colors: <Color>[
+                          NexoraColors.novaGlow,
+                          NexoraColors.accentAlt,
+                        ],
+                      )
+                    : null,
+                color: ready ? null : Colors.white.withOpacity(0.04),
+                border: Border.all(
+                  color: ready
+                      ? NexoraColors.novaGlow
+                      : NexoraColors.border,
+                  width: 2,
+                ),
+                boxShadow: <BoxShadow>[
+                  if (ready)
+                    BoxShadow(
+                      color: NexoraColors.novaGlow.withOpacity(0.6),
+                      blurRadius: 20,
+                      spreadRadius: 1,
+                    ),
+                ],
+              ),
+              child: Icon(
+                _state.supernovaArmed ? Icons.flash_on : Icons.star,
+                color: ready ? Colors.white : NexoraColors.textSecondary,
+                size: 32,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _hint(GameState s) {
+    String text;
+    if (s.gameOver) {
+      text = 'COSMOS COLLAPSED';
+    } else if (s.supernovaArmed) {
+      text = 'CASCADE ARMED — TAP ANY GEM';
+    } else if (s.canActivateSupernova) {
+      text = 'CASCADE READY';
+    } else if (s.lastClearSize >= 6) {
+      text = 'NOVA SPAWNED!';
+    } else if (s.lastClearSize > 0) {
+      text = 'CHAIN +${s.lastClearSize}';
+    } else {
+      text = 'TAP CONNECTED GEMS';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: NexoraColors.surface.withOpacity(0.55),
+        border: Border.all(color: NexoraColors.border),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 12,
+          letterSpacing: 2,
+          fontWeight: FontWeight.w700,
+          color: NexoraColors.textPrimary,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmRestart() async {
+    if (_state.isProcessing) return;
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: NexoraColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: NexoraColors.border),
+        ),
+        title: const Text(
+          'Restart cosmos?',
+          style: TextStyle(color: NexoraColors.textPrimary),
+        ),
+        content: const Text(
+          'This will reset the current run. Score will be lost if it’s not a new high.',
+          style: TextStyle(color: NexoraColors.textSecondary),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('CANCEL',
+                style: TextStyle(color: NexoraColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('RESTART',
+                style: TextStyle(color: NexoraColors.accent)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      _shownGameOver = false;
+      _state.newGame();
+    }
   }
 }
