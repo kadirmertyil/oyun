@@ -35,7 +35,7 @@ class _DailyRewardScreenState extends State<DailyRewardScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('GÜNLÜK ÖDÜL')),
       body: Container(
-        decoration: AppTheme.backgroundGradient,
+        decoration: AppTheme.backgroundFor(player.selectedTheme),
         child: SafeArea(
           child: Stack(
             children: [
@@ -52,8 +52,7 @@ class _DailyRewardScreenState extends State<DailyRewardScreen> {
                             color: AppColors.textMed, fontWeight: FontWeight.w700, letterSpacing: 2)),
                           const SizedBox(height: 4),
                           Text('${player.dailyStreak} / ${GameConstants.dailyRewardCount}',
-                            style: const TextStyle(
-                              color: AppColors.gold, fontSize: 28, fontWeight: FontWeight.w900)),
+                            style: const TextStyle(color: AppColors.gold, fontSize: 28, fontWeight: FontWeight.w900)),
                           const SizedBox(height: 12),
                           GridView.builder(
                             shrinkWrap: true,
@@ -70,7 +69,7 @@ class _DailyRewardScreenState extends State<DailyRewardScreen> {
                                 decoration: BoxDecoration(
                                   gradient: claimed
                                     ? const LinearGradient(colors: [AppColors.success, AppColors.accent])
-                                    : LinearGradient(colors: [AppColors.panel, AppColors.panelLight]),
+                                    : const LinearGradient(colors: [AppColors.panel, AppColors.panelLight]),
                                   borderRadius: BorderRadius.circular(10),
                                   border: today
                                     ? Border.all(color: AppColors.gold, width: 2)

@@ -1,7 +1,7 @@
 name: blockblast_mania
-description: "BlockBlast Mania - bağımlılık yapan blok bulmaca oyunu (AdMob + IAP entegre)."
+description: "BlockBlast Mania - dünyanın en kapsamlı blok bulmaca oyunu. Battle Pass, Adventure, Boss, Lucky Wheel, AdMob + IAP entegre."
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -16,19 +16,38 @@ dependencies:
   provider: ^6.1.2
   shared_preferences: ^2.2.3
   intl: ^0.19.0
+  path_provider: ^2.1.4
+  uuid: ^4.4.0
+  collection: ^1.18.0
 
   # Monetization
   google_mobile_ads: ^5.1.0
   in_app_purchase: ^3.2.0
 
-  # UX
+  # Audio / haptics
   audioplayers: ^6.0.0
+  vibration: ^2.0.0
+
+  # UX / visuals
   flutter_native_splash: ^2.4.0
   google_fonts: ^6.2.1
   confetti: ^0.7.0
+  flutter_animate: ^4.5.0
+  animated_text_kit: ^4.2.2
+  lottie: ^3.1.2
+  shimmer: ^3.0.0
+  percent_indicator: ^4.2.3
+  glassmorphism: ^3.0.0
+  flutter_svg: ^2.0.10+1
+  font_awesome_flutter: ^10.7.0
+  cached_network_image: ^3.3.1
+
+  # Notifications & info
   package_info_plus: ^8.0.0
   url_launcher: ^6.3.0
   flutter_local_notifications: ^17.2.1+2
+  share_plus: ^9.0.0
+  device_info_plus: ^10.1.0
 
 dev_dependencies:
   flutter_lints: ^4.0.0
@@ -37,8 +56,32 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    # Genel görseller — yüksek çözünürlüklü PNG/SVG bırakılabilir
     - assets/images/
+    - assets/images/avatars/
+    - assets/images/backgrounds/
+    - assets/images/skins/
+    - assets/images/characters/
+    - assets/images/bosses/
+    - assets/images/icons/
+    - assets/images/banners/
+    - assets/images/badges/
+    - assets/images/items/
+    # Lottie animasyonları (her bir 200KB-2MB olur, APK'yı kolayca büyütür)
+    - assets/lottie/
+    - assets/lottie/effects/
+    - assets/lottie/celebrations/
+    - assets/lottie/loading/
+    # Ses ve müzik (MP3/OGG genelde 1-5MB her biri)
     - assets/sounds/
+    - assets/sounds/sfx/
+    - assets/sounds/music/
+    - assets/sounds/voices/
+    # JSON veri dosyaları
+    - assets/data/
+    - assets/data/levels/
+    - assets/data/quests/
+    - assets/data/rewards/
 
 flutter_launcher_icons:
   android: true

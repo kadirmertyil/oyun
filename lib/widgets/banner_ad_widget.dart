@@ -21,12 +21,11 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
   void initState() {
     super.initState();
     final player = context.read<PlayerData>();
-    if (player.removeAdsPurchased) return;
+    if (player.removeAdsPurchased || player.vipMember) return;
     final ads = context.read<AdsService>();
     final ad = ads.createBanner();
     ad.load();
     _ad = ad;
-    // Bir defa yüklemeyi bekle
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _loaded = true);
     });
@@ -41,7 +40,7 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerData>();
-    if (player.removeAdsPurchased || _ad == null) return const SizedBox.shrink();
+    if (player.removeAdsPurchased || player.vipMember || _ad == null) return const SizedBox.shrink();
     if (!_loaded) {
       return const SizedBox(height: 50);
     }
