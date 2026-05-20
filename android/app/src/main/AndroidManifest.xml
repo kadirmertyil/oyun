@@ -9,7 +9,7 @@
     <application
         android:label="BlockBlast Mania"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher"
         android:requestLegacyExternalStorage="false"
         android:hardwareAccelerated="true">
 

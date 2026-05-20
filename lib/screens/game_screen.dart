@@ -33,8 +33,8 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     final game = context.read<GameState>();
     final quests = context.read<QuestService>();
-    game.onQuestEvent = ({required String metric, required int amount}) {
-      quests.track(metric, amount);
+    game.onQuestEvent = ({String metric = '', int amount = 0}) {
+      if (metric.isNotEmpty) quests.track(metric, amount);
     };
 
     WidgetsBinding.instance.addPostFrameCallback((_) {

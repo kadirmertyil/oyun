@@ -64,6 +64,10 @@ class GameState extends ChangeNotifier {
 
   // ----- Quest tetikleyici (callback)
   void Function({String metric, int amount})? onQuestEvent;
+  void _emitQuest(String metric, int amount) {
+    final cb = onQuestEvent;
+    if (cb != null) cb(metric: metric, amount: amount);
+  }
 
   // ----- Power-up modları
   bool _hammerMode = false;   // tek hücre patlatma
@@ -292,7 +296,7 @@ class GameState extends ChangeNotifier {
     // Telemetry & quest
     playerData.addCellsPlaced(placedCells);
     playerData.addXp((AppConfig.xpPerCellPlaced * placedCells * character.xpBuff).round());
-    onQuestEvent?.call(metric: 'placeBlocks', amount: placedCells);
+    _emitQuest('placeBlocks', placedCells);
 
     // Temizleme & combo
     final clears = _resolveClears();
@@ -313,8 +317,8 @@ class GameState extends ChangeNotifier {
 
       audio.clear();
       audio.hapticMedium();
-      onQuestEvent?.call(metric: 'clearLines', amount: clears);
-      onQuestEvent?.call(metric: 'comboCount', amount: 1);
+      _emitQuest('clearLines', clears);
+      _emitQuest('comboCount', 1);
 
       if (_combo >= 3) {
         playerData.unlockAchievement('combo_3');
@@ -337,7 +341,7 @@ class GameState extends ChangeNotifier {
         if (_bossHp == 0) {
           _goalReached = true;
           playerData.incrementBossDefeated();
-          onQuestEvent?.call(metric: 'defeatBoss', amount: 1);
+          _emitQuest('defeatBoss', 1);
           audio.victory();
         }
       }
@@ -367,7 +371,7 @@ class GameState extends ChangeNotifier {
     if (_score >= 25000) playerData.unlockAchievement('score_25k');
     if (_score >= 50000) playerData.unlockAchievement('score_50k');
     if (_score >= 100000) playerData.unlockAchievement('score_100k');
-    onQuestEvent?.call(metric: 'scorePoints', amount: _score);
+    _emitQuest('scorePoints', _score);
 
     // Hedef kontrolü
     _checkGoal();
@@ -406,7 +410,7 @@ class GameState extends ChangeNotifier {
       // Yıldız hesabı: kalan move/time'a göre 1-3
       final stars = _starsEarned();
       playerData.setAdventureProgress(_adventureLevelId!, stars);
-      onQuestEvent?.call(metric: 'finishAdventure', amount: 1);
+      _emitQuest('finishAdventure', 1);
       audio.victory();
     }
   }
@@ -656,7 +660,7 @@ class GameState extends ChangeNotifier {
       final date = '${now.year}-${now.month.toString().padLeft(2,'0')}-${now.day.toString().padLeft(2,'0')}';
       await playerData.setDailyChallengeBest(_score, date);
     }
-    onQuestEvent?.call(metric: 'playGames', amount: 1);
+    _emitQuest('playGames', 1);
   }
 
   // Test/debug helpers
